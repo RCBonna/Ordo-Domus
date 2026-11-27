@@ -27,6 +27,13 @@ describe('formatarData', () => {
     expect(formatarData('31/12')).toBe(`31/12/${currentYear}`);
   });
 
+  it('preserva anos anteriores explícitos para não mascarar itens vencidos', () => {
+    expect(formatarData('15/12/2025')).toBe('15/12/2025');
+    expect(formatarData('10/03/24')).toBe('10/03/2024');
+    expect(formatarData('2025-11-30')).toBe('30/11/2025');
+    expect(formatarData('05/2025')).toBe('31/05/2025');
+  });
+
   it('rejeita datas inválidas', () => {
     expect(formatarData('31/02/2099')).toBe('');
     expect(formatarData('99/99/2099')).toBe('');

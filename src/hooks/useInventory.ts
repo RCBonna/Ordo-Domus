@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { logger } from '../lib/logger';
 import { formatarData, formatarTexto, getErrorMessage, normalizarCategoria } from '../lib/utils';
@@ -11,7 +11,7 @@ import {
 } from '../services/inventoryService';
 import type { EditableInventoryItem, HistoryItem, InventoryExpiryFilter, InventoryItem } from '../types/domain';
 
-const INVENTORY_LOAD_TIMEOUT_MS = 20000;
+const INVENTORY_LOAD_TIMEOUT_MS = 12000;
 
 async function withInventoryTimeout<T>(promise: Promise<T>): Promise<T> {
   return Promise.race([
@@ -25,7 +25,9 @@ async function withInventoryTimeout<T>(promise: Promise<T>): Promise<T> {
 export function useInventory(unidadeId: string | undefined, onActionRecorded?: (item: HistoryItem) => void) {
   const [fullInventory, setFullInventory] = useState<InventoryItem[]>([]);
   const [isInventoryLoading, setIsInventoryLoading] = useState(false);
+  const [hasLoadedInventory, setHasLoadedInventory] = useState(false);
   const loadRequestId = useRef(0);
+  const lastLoadedQueryKeyRef = useRef<string>('');
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilterState] = useState('');
   const [roomFilter, setRoomFilterState] = useState('');
@@ -36,6 +38,19 @@ export function useInventory(unidadeId: string | undefined, onActionRecorded?: (
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editingItemData, setEditingItemData] = useState<EditableInventoryItem | null>(null);
   const [savingItemId, setSavingItemId] = useState<string | null>(null);
+
+  useEffect(() => {
+    loadRequestId.current += 1;
+    lastLoadedQueryKeyRef.current = '';
+    setFullInventory([]);
+    setInventoryTotal(0);
+    setHasLoadedInventory(false);
+    setIsInventoryLoading(false);
+  }, [unidadeId]);
+
+  const invalidateInventoryCache = useCallback(() => {
+    lastLoadedQueryKeyRef.current = '';
+  }, []);
 
   const resetToFirstPage = () => setInventoryPage(1);
 
@@ -74,10 +89,17 @@ export function useInventory(unidadeId: string | undefined, onActionRecorded?: (
 
   const carregarInventarioCompleto = async (silent = false) => {
     if (!unidadeId) return;
+    const queryKey = `${unidadeId}|${searchTerm.trim()}|${categoryFilter.trim()}|${roomFilter.trim()}|${expiryFilter}|${inventoryPage}|${inventoryPageSize}`;
+    const alreadyLoadedSameQuery = hasLoadedInventory && lastLoadedQueryKeyRef.current === queryKey;
+    const shouldRunSilently = silent || alreadyLoadedSameQuery;
+
     const requestId = loadRequestId.current + 1;
     loadRequestId.current = requestId;
 
-    if (!silent) setIsInventoryLoading(true);
+    if (!shouldRunSilently) {
+      setIsInventoryLoading(true);
+    }
+
     try {
       const { items, total } = await withInventoryTimeout(fetchInventoryPage({
         unidadeId,
@@ -93,14 +115,19 @@ export function useInventory(unidadeId: string | undefined, onActionRecorded?: (
 
       setFullInventory(items);
       setInventoryTotal(total);
+      setHasLoadedInventory(true);
+      lastLoadedQueryKeyRef.current = queryKey;
     } catch {
       if (requestId !== loadRequestId.current) return;
       logger.warn('Falha ao carregar inventario.');
-      if (!silent) {
+      setHasLoadedInventory(true);
+      if (!shouldRunSilently) {
         toast.error('Não foi possível carregar o inventário. Tente novamente.');
       }
     } finally {
-      if (!silent && requestId === loadRequestId.current) setIsInventoryLoading(false);
+      if (requestId === loadRequestId.current) {
+        setIsInventoryLoading(false);
+      }
     }
   };
 
@@ -236,6 +263,8 @@ export function useInventory(unidadeId: string | undefined, onActionRecorded?: (
   return {
     fullInventory,
     isInventoryLoading,
+    hasLoadedInventory,
+    invalidateInventoryCache,
     searchTerm,
     setSearchTerm: updateSearchTerm,
     categoryFilter,

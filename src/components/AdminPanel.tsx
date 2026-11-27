@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { AlertCircle, Users, Loader2, Share2, Check, Copy, ShieldCheck, UserMinus, UserCheck } from 'lucide-react';
+import { AlertCircle, Users, Loader2, Share2, Check, Copy, ShieldCheck, UserMinus, UserCheck, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { logger } from '../lib/logger';
+import { getErrorMessage } from '../lib/utils';
+import { getOrRegenerateInviteCode } from '../repositories/unitGovernanceRepository';
 
 interface Props {
   unidadeId: string;
@@ -49,6 +51,20 @@ export default function AdminPanel({ unidadeId, papel, unidadeNome }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
+  const [codigoConvite, setCodigoConvite] = useState<string>(unidadeId);
+  const [isDedicatedInviteCode, setIsDedicatedInviteCode] = useState(false);
+  const [isRegeneratingCode, setIsRegeneratingCode] = useState(false);
+
+  const carregarCodigoConvite = async () => {
+    try {
+      const result = await getOrRegenerateInviteCode(unidadeId, false);
+      setCodigoConvite(result.code);
+      setIsDedicatedInviteCode(result.isDedicatedCode);
+    } catch {
+      setCodigoConvite(unidadeId);
+      setIsDedicatedInviteCode(false);
+    }
+  };
 
   const carregarMembros = async () => {
     if (papel !== 'admin') {
@@ -100,7 +116,11 @@ export default function AdminPanel({ unidadeId, papel, unidadeNome }: Props) {
   };
 
   useEffect(() => {
-    if (unidadeId) carregarMembros();
+    if (unidadeId) {
+      setCodigoConvite(unidadeId);
+      void carregarCodigoConvite();
+      void carregarMembros();
+    }
   }, [unidadeId, papel]);
 
   const aprovarConvidado = async (userId: string) => {
@@ -128,10 +148,28 @@ export default function AdminPanel({ unidadeId, papel, unidadeNome }: Props) {
   };
 
   const copiarCodigo = () => {
-    navigator.clipboard.writeText(unidadeId);
+    navigator.clipboard.writeText(codigoConvite);
     setCopiado(true);
-    toast.success("Código da unidade copiado!");
+    toast.success("Código de convite copiado!");
     setTimeout(() => setCopiado(false), 2000);
+  };
+
+  const regenerarCodigo = async () => {
+    if (!confirm('Gerar um novo código de convite? O código anterior deixará de funcionar imediatamente para novos convites.')) {
+      return;
+    }
+
+    setIsRegeneratingCode(true);
+    try {
+      const result = await getOrRegenerateInviteCode(unidadeId, true);
+      setCodigoConvite(result.code);
+      setIsDedicatedInviteCode(result.isDedicatedCode);
+      toast.success('Novo código de convite gerado!');
+    } catch (error) {
+      toast.error(getErrorMessage(error, 'Não foi possível gerar novo código.'));
+    } finally {
+      setIsRegeneratingCode(false);
+    }
   };
 
   if (loading) return (
@@ -179,31 +217,47 @@ export default function AdminPanel({ unidadeId, papel, unidadeNome }: Props) {
           </Badge>
         </div>
 
-        <div className="rounded-[32px] border border-slate-100 bg-slate-50/50 p-8 dark:border-border dark:bg-muted/30">
-          <p className="mb-4 ml-1 text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-muted-foreground">
-            Código Único de Identificação
-          </p>
-          <div className="flex items-center gap-4">
-            <div className="flex-1 overflow-hidden truncate rounded-2xl border border-slate-200 bg-white px-6 py-5 font-mono text-sm font-bold tracking-tight text-slate-700 shadow-sm dark:border-border dark:bg-card dark:text-foreground dark:shadow-none">
-              {unidadeId}
+        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-6 dark:border-border dark:bg-muted/30">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <p className="ml-1 text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-muted-foreground">
+              Código de Convite da Unidade
+            </p>
+            {isDedicatedInviteCode && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={regenerarCodigo}
+                disabled={isRegeneratingCode}
+                className="h-8 rounded-xl px-3 text-xs font-bold text-slate-600 hover:text-primary dark:text-muted-foreground dark:hover:text-foreground"
+              >
+                <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isRegeneratingCode ? 'animate-spin' : ''}`} />
+                Gerar novo código
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="flex-1 overflow-hidden truncate rounded-xl border border-slate-200 bg-white px-5 py-4 font-mono text-sm font-bold tracking-tight text-slate-700 dark:border-border dark:bg-card dark:text-foreground">
+              {codigoConvite}
             </div>
             <Button 
               onClick={copiarCodigo}
               size="icon"
-              className={`h-16 w-16 rounded-2xl transition-all shadow-xl active:scale-95 ${
-                copiado ? 'bg-emerald-500 hover:bg-emerald-600 text-white shadow-emerald-100 dark:shadow-none' : 'bg-slate-900 hover:bg-slate-800 text-white shadow-slate-200 dark:bg-primary dark:text-primary-foreground dark:shadow-none dark:hover:bg-primary/90'
+              title="Copiar código de convite"
+              className={`h-14 w-14 rounded-xl transition-colors ${
+                copiado ? 'bg-emerald-500 hover:bg-emerald-600 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90'
               }`}
             >
-              {copiado ? <Check className="w-7 h-7" /> : <Copy className="w-6 h-6" />}
+              {copiado ? <Check className="w-6 h-6" /> : <Copy className="w-5 h-5" />}
             </Button>
           </div>
 
-          <div className="mt-6 flex items-center gap-4 rounded-2xl border border-emerald-100/50 bg-emerald-50/50 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/25">
-            <div className="rounded-lg bg-white p-2 shadow-sm dark:bg-emerald-950/50 dark:shadow-none">
-              <ShieldCheck className="h-4 w-4 text-emerald-500 dark:text-emerald-300" />
+          <div className="mt-5 flex items-center gap-3 rounded-xl border border-emerald-200/60 bg-emerald-50/60 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/25">
+            <div className="rounded-lg bg-white p-2 dark:bg-emerald-950/50">
+              <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />
             </div>
-            <p className="text-xs font-bold leading-relaxed text-emerald-700/80 dark:text-emerald-200">
-              Segurança ativada: Compartilhe o código acima com os membros que deseja convidar para esta unidade. Novos acessos precisam da sua aprovação manual.
+            <p className="text-xs font-semibold leading-relaxed text-emerald-800 dark:text-emerald-200">
+              Compartilhe este código apenas com quem deseja convidar. Novos acessos entram sempre como convidados pendentes de aprovação manual e o código pode ser renovado a qualquer momento.
             </p>
           </div>
         </div>

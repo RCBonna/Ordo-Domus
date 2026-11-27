@@ -9,6 +9,8 @@ import { Package, Search, MapPin, Loader2 } from 'lucide-react';
 import type { InventoryItem } from '../types/domain';
 import { logger } from '../lib/logger';
 
+const PAGE_LIMIT = 500;
+
 interface Props {
   unidadeId: string;
 }
@@ -26,7 +28,10 @@ export default function GuestView({ unidadeId }: Props) {
         .from('itens_inventario')
         .select('*')
         .eq('unidade_id', unidadeId)
-        .order('categoria', { ascending: true });
+        .is('deletado_em', null)
+        .order('categoria', { ascending: true })
+        .order('id', { ascending: true })
+        .range(0, PAGE_LIMIT - 1);
         
       if (error) {
         logger.warn('Falha ao carregar itens para convidado.');
@@ -66,6 +71,7 @@ export default function GuestView({ unidadeId }: Props) {
             onChange={(e) => setSearch(e.target.value)}
           />
         </div>
+        {items.length >= PAGE_LIMIT && (<p className="text-xs text-muted-foreground mt-2">Mostrando os primeiros {PAGE_LIMIT} itens. Use a busca para refinar.</p>)}
       </CardHeader>
       <CardContent className="flex-1 p-0 overflow-hidden">
         {loading ? (
@@ -80,8 +86,8 @@ export default function GuestView({ unidadeId }: Props) {
         ) : (
           <ScrollArea className="h-full w-full rounded-b-[24px]">
             <Table>
-              <TableHeader className="bg-gray-50/80 sticky top-0 backdrop-blur-sm z-10">
-                <TableRow className="hover:bg-transparent border-gray-100">
+              <TableHeader className="bg-muted/80 sticky top-0 backdrop-blur-sm z-10">
+                <TableRow className="hover:bg-transparent border-border">
                   <TableHead className="font-medium">O que é</TableHead>
                   <TableHead className="font-medium">Onde está</TableHead>
                   <TableHead className="font-medium">Quantidade</TableHead>
@@ -89,7 +95,7 @@ export default function GuestView({ unidadeId }: Props) {
               </TableHeader>
               <TableBody>
                 {filteredItems.map(item => (
-                  <TableRow key={item.id} className="border-gray-100">
+                  <TableRow key={item.id} className="border-border">
                     <TableCell className="font-medium max-w-[200px]">
                       <div className="flex flex-col">
                         <span>{item.nome}</span>
@@ -98,7 +104,7 @@ export default function GuestView({ unidadeId }: Props) {
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col text-sm text-muted-foreground">
-                        <span className="font-medium text-black flex items-center gap-1">
+                        <span className="font-medium text-foreground flex items-center gap-1">
                           <MapPin className="w-3 h-3" /> {item.comodo}
                         </span>
                         {([item.armario, item.caixa].filter(Boolean).length > 0) && (

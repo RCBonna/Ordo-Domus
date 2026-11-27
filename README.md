@@ -15,6 +15,9 @@ View your app in AI Studio: https://ai.studio/apps/174ecf3f-12e3-4455-8e9a-f54f3
 
 1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+2. Configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` (see [.env.example](.env.example))
 3. Run the app:
-   `npm run dev`
+   - Interactive Windows service menu (Frontend + Backend check/start):
+     `powershell -ExecutionPolicy Bypass -File .\OrdoDomus-Iniciar.ps1`
+   - Or directly via Vite:
+     `npm run dev`

@@ -6,10 +6,12 @@ import { formatarData, isReponivelParaCompras, normalizarBusca } from '../lib/ut
 import type { FinalizeReceiptImportParams, InventoryItem, InventoryPageResult, InventoryQueryParams, ShoppingListItem, ShoppingListResult, UpsertInventoryParams, UpsertInventoryResult } from '../types/domain';
 
 const INVENTORY_MUTATION_TIMEOUT_MS = 20000;
+const INVENTORY_QUERY_TIMEOUT_MS = 8000;
 const escapeIlike = (value: string) => value.replace(/[%_]/g, char => `\\${char}`);
 
-async function withInventoryMutationTimeout<T>(
+async function withInventoryOperationTimeout<T>(
   operationName: string,
+  timeoutMs: number,
   operation: (signal: AbortSignal) => PromiseLike<T>,
 ): Promise<T> {
   const controller = new AbortController();
@@ -19,7 +21,7 @@ async function withInventoryMutationTimeout<T>(
     timeoutId = setTimeout(() => {
       controller.abort();
       reject(new Error(`Tempo limite ao executar ${operationName}.`));
-    }, INVENTORY_MUTATION_TIMEOUT_MS);
+    }, timeoutMs);
   });
 
   try {
@@ -30,6 +32,13 @@ async function withInventoryMutationTimeout<T>(
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
   }
+}
+
+async function withInventoryMutationTimeout<T>(
+  operationName: string,
+  operation: (signal: AbortSignal) => PromiseLike<T>,
+): Promise<T> {
+  return withInventoryOperationTimeout(operationName, INVENTORY_MUTATION_TIMEOUT_MS, operation);
 }
 
 interface InventoryPageRpcRow {
@@ -96,10 +105,15 @@ async function fetchInventoryPageFallback({
     query = query.lte('quantidade', 1);
   }
 
-  const { data, error, count } = await query
-    .order('comodo', { ascending: true, nullsFirst: false })
-    .order('nome', { ascending: true })
-    .range(from, to);
+  const { data, error, count } = await withInventoryOperationTimeout(
+    'fetchInventoryPageFallback',
+    INVENTORY_QUERY_TIMEOUT_MS,
+    (signal) => query
+      .order('comodo', { ascending: true, nullsFirst: false })
+      .order('nome', { ascending: true })
+      .range(from, to)
+      .abortSignal(signal),
+  );
 
   if (error) throw error;
 
@@ -120,39 +134,43 @@ export async function fetchInventoryPage(params: InventoryQueryParams): Promise<
   pageSize,
   } = params;
 
-  const { data, error } = await measureAsync(
-    'get_inventory_page',
-    'supabase.rpc',
-    async () => await supabase.rpc('get_inventory_page', {
-      p_unidade_id: unidadeId,
-      p_search_term: searchTerm.trim(),
-      p_category_filter: categoryFilter.trim(),
-      p_room_filter: roomFilter.trim(),
-      p_expiry_filter: expiryFilter,
-      p_page: page,
-      p_page_size: pageSize,
-    }),
-    {
-      expiryFilter,
-      hasCategoryFilter: Boolean(categoryFilter.trim()),
-      hasRoomFilter: Boolean(roomFilter.trim()),
-      hasSearchTerm: Boolean(searchTerm.trim()),
-      page,
-      pageSize,
-    },
-  );
+  try {
+    const { data, error } = await measureAsync(
+      'get_inventory_page',
+      'supabase.rpc',
+      async () => await withInventoryOperationTimeout('get_inventory_page', INVENTORY_QUERY_TIMEOUT_MS, (signal) =>
+        supabase.rpc('get_inventory_page', {
+          p_unidade_id: unidadeId,
+          p_search_term: searchTerm.trim(),
+          p_category_filter: categoryFilter.trim(),
+          p_room_filter: roomFilter.trim(),
+          p_expiry_filter: expiryFilter,
+          p_page: page,
+          p_page_size: pageSize,
+        }).abortSignal(signal),
+      ),
+      {
+        expiryFilter,
+        hasCategoryFilter: Boolean(categoryFilter.trim()),
+        hasRoomFilter: Boolean(roomFilter.trim()),
+        hasSearchTerm: Boolean(searchTerm.trim()),
+        page,
+        pageSize,
+      },
+    );
 
-  if (error) {
-    logger.warn('RPC de inventario indisponivel; usando consulta direta como fallback.');
+    if (error) throw error;
+
+    const rows = (data || []) as InventoryPageRpcRow[];
+
+    return {
+      items: rows.map(({ total_count: _totalCount, ...item }) => item),
+      total: Number(rows[0]?.total_count ?? 0),
+    };
+  } catch {
+    logger.warn('RPC de inventario indisponivel ou lenta; usando consulta direta como fallback.');
     return fetchInventoryPageFallback(params);
   }
-
-  const rows = (data || []) as InventoryPageRpcRow[];
-
-  return {
-    items: rows.map(({ total_count: _totalCount, ...item }) => item),
-    total: rows[0]?.total_count || 0,
-  };
 }
 
 export async function upsertInventoryItem({
@@ -232,16 +250,28 @@ export async function finalizeReceiptImportItem({
 }
 
 export async function fetchShoppingSuggestions(unidadeId: string): Promise<ShoppingListResult> {
-  const { data, error } = await supabase
-    .from('itens_inventario')
-    .select('id,nome,categoria,comodo,armario,caixa,quantidade')
-    .eq('unidade_id', unidadeId)
-    .is('deletado_em', null)
-    .order('nome', { ascending: true });
+  type SuggestionRow = Pick<InventoryItem, 'id' | 'nome' | 'categoria' | 'comodo' | 'armario' | 'caixa' | 'quantidade'>;
+  const PAGE_SIZE = 1000; // limite padrão do PostgREST; pagina para não truncar silenciosamente
+  const MAX_PAGES = 50;
+  const inventoryItems: SuggestionRow[] = [];
 
-  if (error) throw error;
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const from = page * PAGE_SIZE;
+    const { data, error } = await supabase
+      .from('itens_inventario')
+      .select('id,nome,categoria,comodo,armario,caixa,quantidade')
+      .eq('unidade_id', unidadeId)
+      .is('deletado_em', null)
+      .order('nome', { ascending: true })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
 
-  const inventoryItems = (data || []) as Pick<InventoryItem, 'id' | 'nome' | 'categoria' | 'comodo' | 'armario' | 'caixa' | 'quantidade'>[];
+    if (error) throw error;
+
+    const rows = (data || []) as SuggestionRow[];
+    inventoryItems.push(...rows);
+    if (rows.length < PAGE_SIZE) break;
+  }
 
   const zeroStockLocations = inventoryItems
     .filter((item) => Number(item.quantidade) <= 0)

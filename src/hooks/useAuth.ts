@@ -21,9 +21,41 @@ export function useAuth() {
     if (u) localStorage.setItem('ordo_domus_unidade_ativa', JSON.stringify(u));
     else localStorage.removeItem('ordo_domus_unidade_ativa');
   };
+
+  const reconciliarUnidadeAtiva = (lista: Unidade[]) => {
+    setUnidadeAtivaState((atual) => {
+      let proxima: Unidade | null = null;
+      if (lista.length === 1) {
+        proxima = lista[0];
+      } else if (atual) {
+        proxima = lista.find((u) => u.id === atual.id) || null;
+      }
+
+      if (proxima) {
+        localStorage.setItem('ordo_domus_unidade_ativa', JSON.stringify(proxima));
+      } else {
+        localStorage.removeItem('ordo_domus_unidade_ativa');
+      }
+
+      if (
+        atual &&
+        proxima &&
+        atual.id === proxima.id &&
+        atual.nome === proxima.nome &&
+        atual.papel === proxima.papel &&
+        atual.status === proxima.status
+      ) {
+        return atual;
+      }
+
+      return proxima;
+    });
+  };
   const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [pendentesCount, setPendentesCount] = useState(0);
   const isLoggingOut = useRef(false);
+  const loadedUserIdRef = useRef<string | null>(null);
+  const inFlightUserIdRef = useRef<string | null>(null);
 
   const carregarUnidades = async (userId: string): Promise<Unidade[]> => {
     try {
@@ -70,6 +102,8 @@ export function useAuth() {
 
   const handleLogout = async () => {
     isLoggingOut.current = true;
+    loadedUserIdRef.current = null;
+    inFlightUserIdRef.current = null;
     setCurrentUserEmail(null);
     setCurrentUserId(null);
     clearObservabilityUser();
@@ -91,11 +125,17 @@ export function useAuth() {
 
     const processarSessao = async (userId: string, email: string | undefined) => {
       if (cancelled || isLoggingOut.current) return;
+      if (inFlightUserIdRef.current === userId) return;
+
+      const isSameLoadedUser = loadedUserIdRef.current === userId;
+      inFlightUserIdRef.current = userId;
       
       setCurrentUserId(userId);
       setObservabilityUser(userId);
       setCurrentUserEmail(email || null);
-      setIsAuthLoading(true);
+      if (!isSameLoadedUser) {
+        setIsAuthLoading(true);
+      }
 
       // Reinicia o timer a cada tentativa para garantir que não ficaremos presos
       clearTimeout(fallbackTimer);
@@ -107,16 +147,21 @@ export function useAuth() {
       }, 5000);
 
       try {
-        const { data: sysAdmin } = await supabase.rpc('is_system_admin');
-        setIsSystemAdmin(!!sysAdmin);
-
-        const lista = await carregarUnidades(userId);
+        const [sysAdminResult, lista] = await Promise.all([
+          supabase.rpc('is_system_admin'),
+          carregarUnidades(userId),
+        ]);
         if (cancelled || isLoggingOut.current) return;
+        setIsSystemAdmin(Boolean(sysAdminResult.data));
         setUnidades(lista);
-        if (lista.length === 1) setUnidadeAtiva(lista[0]);
+        reconciliarUnidadeAtiva(lista);
+        loadedUserIdRef.current = userId;
       } catch {
         logger.warn('Falha ao processar sessao.');
       } finally {
+        if (inFlightUserIdRef.current === userId) {
+          inFlightUserIdRef.current = null;
+        }
         if (!cancelled) {
           setIsAuthLoading(false);
           clearTimeout(fallbackTimer);
@@ -153,13 +198,25 @@ export function useAuth() {
 
     inicializar();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    // IMPORTANTE: callback síncrono (sem await em chamadas supabase.*) para evitar deadlock
+    // interno no GoTrueClient em inicialização, troca de aba ou refresh de token.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       logger.debug(`Evento de autenticacao: ${event}.`);
       if (isLoggingOut.current || cancelled) return;
       
       if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
-        await processarSessao(session.user.id, session.user.email);
+        if (loadedUserIdRef.current === session.user.id || inFlightUserIdRef.current === session.user.id) {
+          setCurrentUserEmail(session.user.email || null);
+          return;
+        }
+        const nextUserId = session.user.id;
+        const nextEmail = session.user.email;
+        window.setTimeout(() => {
+          void processarSessao(nextUserId, nextEmail);
+        }, 0);
       } else if (event === 'SIGNED_OUT') {
+        loadedUserIdRef.current = null;
+        inFlightUserIdRef.current = null;
         setCurrentUserEmail(null);
         setCurrentUserId(null);
         clearObservabilityUser();

@@ -1,6 +1,10 @@
 import { formatarData, formatarTexto, normalizarCategoria } from '../lib/utils';
 import { getCurrentUserId } from '../repositories/authRepository';
-import { updateInventoryItem, softDeleteInventoryItem, updateInventoryQuantity } from '../repositories/inventoryMutationRepository';
+import {
+  adjustInventoryQuantity,
+  softDeleteInventoryItemAtomically,
+  updateInventoryItemAtomically,
+} from '../repositories/inventoryMutationRepository';
 import { insertInventoryMovement } from '../repositories/movementRepository';
 import type { EditableInventoryItem, HistoryItem, InventoryItem, MovementType } from '../types/domain';
 
@@ -35,15 +39,14 @@ export async function updateInventoryItemWithAudit({
   editingItemData,
   originalItem,
 }: UpdateInventoryItemCommand): Promise<HistoryItem> {
-  const userId = await getCurrentUserId();
   const originalQuantity = Number(originalItem?.quantidade ?? 0);
   const nextQuantity = Number(editingItemData.quantidade ?? 0);
   const quantityChanged = Boolean(originalItem) && originalQuantity !== nextQuantity;
   const diff = quantityChanged ? nextQuantity - originalQuantity : 0;
-  const movementType: MovementType = quantityChanged ? (diff > 0 ? 'entrada' : 'consumo') : 'ajuste';
-  const movementQuantity = quantityChanged ? Math.abs(diff) : 0;
+  const fallbackType: MovementType = quantityChanged ? (diff > 0 ? 'entrada' : 'consumo') : 'ajuste';
+  const fallbackQuantity = quantityChanged ? Math.abs(diff) : 0;
 
-  await updateInventoryItem(itemId, {
+  const normalizedPayload = {
     nome: formatarTexto(editingItemData.nome),
     categoria: normalizarCategoria(editingItemData.categoria),
     comodo: formatarTexto(editingItemData.comodo),
@@ -51,18 +54,30 @@ export async function updateInventoryItemWithAudit({
     caixa: formatarTexto(editingItemData.caixa),
     quantidade: editingItemData.quantidade ?? 0,
     validade: formatarData(editingItemData.validade),
+  };
+
+  const result = await updateInventoryItemAtomically({
+    unidadeId,
+    itemId,
+    payload: normalizedPayload,
   });
 
-  await insertInventoryMovement({
-    unidade_id: unidadeId,
-    item_id: itemId,
-    item_nome: formatarTexto(editingItemData.nome),
-    categoria: normalizarCategoria(editingItemData.categoria),
-    comodo: formatarTexto(editingItemData.comodo),
-    quantidade: movementQuantity,
-    tipo: movementType,
-    user_id: userId,
-  });
+  const movementType = result.tipo || fallbackType;
+  const movementQuantity = result.movimentoQuantidade ?? fallbackQuantity;
+
+  if (!result.movementRecorded) {
+    const userId = await getCurrentUserId();
+    await insertInventoryMovement({
+      unidade_id: unidadeId,
+      item_id: itemId,
+      item_nome: normalizedPayload.nome,
+      categoria: normalizedPayload.categoria,
+      comodo: normalizedPayload.comodo,
+      quantidade: movementQuantity,
+      tipo: movementType,
+      user_id: userId,
+    });
+  }
 
   return toHistoryItem(editingItemData, movementQuantity, movementType);
 }
@@ -72,19 +87,20 @@ export async function deleteInventoryItemWithAudit({
   item,
 }: InventoryItemCommand): Promise<HistoryItem> {
   const userId = await getCurrentUserId();
+  const result = await softDeleteInventoryItemAtomically(unidadeId, item.id, userId);
 
-  await insertInventoryMovement({
-    unidade_id: unidadeId,
-    item_id: item.id,
-    item_nome: item.nome,
-    categoria: item.categoria,
-    comodo: item.comodo,
-    quantidade: item.quantidade,
-    tipo: 'exclusao',
-    user_id: userId,
-  });
-
-  await softDeleteInventoryItem(item.id, userId);
+  if (!result.movementRecorded) {
+    await insertInventoryMovement({
+      unidade_id: unidadeId,
+      item_id: item.id,
+      item_nome: item.nome,
+      categoria: item.categoria,
+      comodo: item.comodo,
+      quantidade: item.quantidade,
+      tipo: 'exclusao',
+      user_id: userId,
+    });
+  }
 
   return toHistoryItem(item, item.quantidade, 'exclusao');
 }
@@ -93,21 +109,26 @@ export async function consumeInventoryItemWithAudit({
   unidadeId,
   item,
 }: InventoryItemCommand): Promise<HistoryItem> {
-  const userId = await getCurrentUserId();
-  const nextQuantity = Number(item.quantidade) - 1;
-
-  await updateInventoryQuantity(item.id, nextQuantity);
-
-  await insertInventoryMovement({
-    unidade_id: unidadeId,
-    item_id: item.id,
-    item_nome: item.nome,
-    categoria: item.categoria,
-    comodo: item.comodo,
-    quantidade: 1,
+  const result = await adjustInventoryQuantity({
+    unidadeId,
+    itemId: item.id,
+    delta: -1,
     tipo: 'consumo',
-    user_id: userId,
   });
+
+  if (!result.movementRecorded) {
+    const userId = await getCurrentUserId();
+    await insertInventoryMovement({
+      unidade_id: unidadeId,
+      item_id: item.id,
+      item_nome: item.nome,
+      categoria: item.categoria,
+      comodo: item.comodo,
+      quantidade: 1,
+      tipo: 'consumo',
+      user_id: userId,
+    });
+  }
 
   return toHistoryItem(item, 1, 'consumo');
 }
@@ -116,20 +137,26 @@ export async function undoConsumeInventoryItemWithAudit({
   unidadeId,
   item,
 }: InventoryItemCommand): Promise<HistoryItem> {
-  const userId = await getCurrentUserId();
-
-  await updateInventoryQuantity(item.id, Number(item.quantidade));
-
-  await insertInventoryMovement({
-    unidade_id: unidadeId,
-    item_id: item.id,
-    item_nome: item.nome,
-    categoria: item.categoria,
-    comodo: item.comodo,
-    quantidade: 1,
+  const result = await adjustInventoryQuantity({
+    unidadeId,
+    itemId: item.id,
+    delta: 1,
     tipo: 'entrada',
-    user_id: userId,
   });
+
+  if (!result.movementRecorded) {
+    const userId = await getCurrentUserId();
+    await insertInventoryMovement({
+      unidade_id: unidadeId,
+      item_id: item.id,
+      item_nome: item.nome,
+      categoria: item.categoria,
+      comodo: item.comodo,
+      quantidade: 1,
+      tipo: 'entrada',
+      user_id: userId,
+    });
+  }
 
   return toHistoryItem(item, 1, 'entrada');
 }

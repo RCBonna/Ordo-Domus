@@ -1,5 +1,44 @@
 # Resumo Diario
 
+## 2026-11-26
+
+- Criado o painel interativo `OrdoDomus-Iniciar.ps1` na raiz do projeto no padrao visual solicitado (`Controle do Servico` com opcoes `[1] Iniciar servico e abrir no Chrome`, `[2] Abrir no Chrome`, `[3] Parar servico (baixar)` e `[0] Sair`).
+- O script resolve automaticamente o Node.js via `fnm` quando executado fora do perfil interativo, gerencia o Frontend Vite em `http://127.0.0.1:3000` em segundo plano e valida/inicia o Backend Supabase (healthcheck automatico para Supabase Cloud ou `supabase start`/`stop` quando configurado localmente).
+- Atualizado `README.md` com as instrucoes atuais de execucao e variaveis `.env.local`, e atualizada a versao de validacao para `V-20261126-19:32:00`.
+- Corrigida a selecao do executavel do Chrome (`Select-Object -First 1`) em `OrdoDomus-Iniciar.ps1` para evitar desempacotamento escalar do PowerShell (`$chromeCandidates[0]` retornando `'C'` quando apenas um caminho de Chrome existe).
+- Investigada e resolvida a lentidao/travamento de carregamento nas abas `Inventario` e `Consumo` em unidade recem-criada vazia:
+  - Removido o `await` direto dentro de `supabase.auth.onAuthStateChange` em `useAuth.ts` (evitando bloqueio interno do `GoTrueClient` e recarregamentos redundantes ao alternar foco da janela/aba) e estabilizada a referencia de `unidadeAtiva`.
+  - Corrigido o estado `isInventoryLoading` preso quando uma recarga silenciosa concorria com uma carga ativa em `useInventory.ts`, adicionado reaproveitamento instantaneo da consulta ja carregada na troca entre `Entrada`, `Inventario` e `Consumo`, e adicionado `AbortController` de 8s em `fetchInventoryPage` (`inventoryRepository.ts`).
+  - Refinados os estados de carregamento (skeletons) e vazio contextual de `InventoryList.tsx` (diferenciando unidade vazia vs busca sem resultados, com acao direta para `Entrada` e ocultacao do rodape `Mostrando 0-0 de 0` / filtros secundarios quando a unidade ainda nao possui itens).
+- Atualizada a versao de validacao para `V-20261126-20:49:00`.
+- Implementado o Lote 4 da auditoria de seguranca:
+  - Criada migration `20261126204500_lote4_atomic_ai_quota_rpc.sql` (`consumir_cota_ia` com `pg_advisory_xact_lock`) eliminando race condition TOCTOU no rate limit de IA.
+  - Removido `// @ts-nocheck` da Edge Function `extract-inventory`, adicionada validacao de origens permitidas (`ALLOWED_ORIGINS` / CORS restrito), delimitadores anti-prompt-injection e sanitizacao de limites nas respostas do Gemini, com novos testes em `limits.test.ts`.
+  - Criado `vercel.json` com cabecalhos HTTP de seguranca (`Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).
+- Implementado o Lote 3 da auditoria de seguranca e build:
+  - Movidos `vite`, `@vitejs/plugin-react` e `@tailwindcss/vite` para `devDependencies` em `package.json`, padronizado `"name": "ordo-domus"`, ajustado `"dev"` padrao para `127.0.0.1` (`"dev:lan"` separado), tornado `"clean"` multiplataforma e corrigidas vulnerabilidades de `npm audit`.
+  - Configurado `manualChunks` em `vite.config.ts` (`vendor-react`, `vendor-supabase`, `vendor-sentry`, `vendor-charts`, `vendor-motion`) e definido `<html lang="pt-BR">` em `index.html`.
+- Implementado o Lote 2 da auditoria de seguranca e integridade de dados:
+  - Criada migration `20261126203000_lote2_soft_delete_unique_and_atomic_audit.sql` substituindo `unique_item_location` por indice unico parcial em itens ativos (`WHERE deletado_em IS NULL`), endurecendo a imutabilidade e autoria (`user_id = auth.uid()`) de `movimentacoes_inventario` e criando as RPCs transacionais `editar_item_inventario`, `excluir_item_inventario` e `concluir_item_compra_manual`.
+  - Corrigido o scrubber do Sentry em `src/lib/observability.ts` (`imagebase64`, `audiobase64`, `codigo_convite`, `apikey` em minusculas) com cobertura em `src/lib/observability.test.ts`.
+  - Conectadas as mutacoes atomicas em `inventoryMutationRepository.ts`, `inventoryService.ts` e `shoppingService.ts`.
+- Atualizada a skill Impeccable para `v4.11.1`.
+- Implementado o Lote 1 da auditoria de seguranca:
+  - Criada migration `20261126201500_lote1_harden_access_invites_and_rls.sql` adicionando `unidades.codigo_convite` rotacionavel, removendo `public.membros_unidades_view`, removendo policies de insert direto em `unidades`/`membros_unidades`, criando RPCs `criar_unidade_com_admin`, `solicitar_acesso_por_convite` e `obter_ou_regenerar_codigo_convite`, restringindo escrita em `lista_compras` a `admin`, protegendo `rejeitar_membro` contra remocao de admins, aplicando `CHECK` constraints e revogando `EXECUTE` de `public, anon`.
+  - Criado `src/repositories/unitGovernanceRepository.ts` (+ testes unitarios) e atualizados `Onboarding.tsx` e `AdminPanel.tsx` com suporte a rotacao de codigo de convite.
+
+## 2026-11-25
+
+- Realizada auditoria tecnica completa do aplicativo (Front-End, Back-End/Banco de Dados e Seguranca).
+- Criada a issue GitHub #42 (`Bug - Corrigir sobrescrita no desfazer consumo e preservacao de datas vencidas em formatarData`) e implementadas as correcoes:
+  - Ajuste atomico de quantidade por delta (`-1` / `+1`) no consumo e no desfazer consumo via migration `20261125200000_atomic_inventory_quantity_delta.sql` (`ajustar_quantidade_inventario`), com fallback seguro lendo o saldo atual no banco e cobertura em `src/services/inventoryService.test.ts`.
+  - Correcao em `formatarData` (`src/lib/utils.ts`) para preservar anos passados explicitos (`DD/MM/YYYY`, `DD/MM/YY`, `MM/YYYY` e `YYYY-MM-DD`), evitando mascarar itens ja vencidos, com cobertura em `src/lib/utils.test.ts`.
+- Ajustada a reconciliacao de `unidadeAtiva` em `useAuth.ts` para limpar automaticamente referencias obsoletas do `localStorage` quando nao houver unidades ativas.
+- Liberado o acesso ao `SaasAdminDashboard` em `WorkspaceContent.tsx` e `MainHeader.tsx` mesmo quando nao existe nenhuma unidade cadastrada (`unidadeAtiva = null`).
+- Executado reset cirurgico dos dados no Supabase (`OrdoDomus-DB`) sob solicitacao do proprietario: zeradas as tabelas operacionais (`unidades`, `membros_unidades`, `itens_inventario`, `movimentacoes_inventario`, `lista_compras`, `dicionario_produtos`, `importacoes_pendentes`, `importacoes_cupons`, `importacoes_fontes`, `ai_extraction_events`) e removidas as 4 contas de teste, preservando integralmente a conta do proprietario e `public.system_admins`.
+- Atualizada a versao temporaria de validacao para `V-20261125-20:12:00`.
+- Validacoes: `npm run lint` e `npm test` (5 arquivos, 31 testes) passaram sem erros.
+
 ## 2026-06-11
 
 - Investigado erro do GitHub Actions no passo `Checkout`: `--use-system-ca is not allowed in NODE_OPTIONS`.
@@ -208,3 +247,8 @@
 - Iniciada insercao manual na Lista de Compras: criada migration `lista_compras`, repository dedicado, formulario na aba Faltas, listagem de itens manuais pendentes e acao de remover/cancelar item manual.
 - Insercao manual da Lista de Compras validada no app e SQL `20260520211500_create_shopping_list.sql` aplicado manualmente no Supabase.
 - Implementado fluxo inicial de `Compra realizada` para itens manuais: formulario por item, upsert no inventario, registro em movimentacoes, status `comprado` na lista e remocao da lista ativa.
+
+## 2026-11-27 - Lotes 4 e 5
+- Lote 4: cota de IA atomica (consumir_cota_ia), Edge Function tipada com CORS restrito, sanitizacao de prompt e clamp de resposta, headers de seguranca em vercel.json. Migration e funcao publicadas.
+- Lote 5: get_saas_admin_snapshot(p_limite=500) com limites; fetchShoppingSuggestions paginado (1000/pagina); GuestView filtra deletados, limita a 500, aviso de truncamento e cores compativeis com modo escuro. Migration 20261127183000 aplicada.
+- Pendente: aprovacao para remover arquivos legados (CriarSQL.sql, sql/, zip/).

@@ -40,6 +40,10 @@ export type PayloadEvaluation =
   | { allowed: true; payloadBytes: number }
   | { allowed: false; payloadBytes: number; reason: string; message: string; status: number };
 
+const MAX_LIST_ITEMS = 200;
+const MAX_QUANTITY = 10_000;
+const MAX_PRICE = 1_000_000;
+
 export function normalizeMimeType(value: unknown) {
   return typeof value === 'string' ? value.split(';')[0].trim().toLowerCase() : '';
 }
@@ -131,4 +135,124 @@ export function evaluateAiExtractionPayload(
   }
 
   return { allowed: true, payloadBytes };
+}
+
+export function isOriginAllowed(origin: string | null, allowedOriginsRaw?: string): boolean {
+  if (!origin) return true;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    return false;
+  }
+
+  const normalizedOrigin = parsed.origin.toLowerCase();
+  const hostname = parsed.hostname.toLowerCase();
+
+  if (
+    (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+    (hostname === 'localhost' || hostname === '127.0.0.1')
+  ) {
+    return true;
+  }
+
+  const configuredPatterns = (allowedOriginsRaw || '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (configuredPatterns.length > 0) {
+    return configuredPatterns.some((pattern) => matchesOriginPattern(normalizedOrigin, hostname, pattern));
+  }
+
+  // Default safe allowlist when ALLOWED_ORIGINS is not explicitly set:
+  // permits HTTPS Vercel, Cloud Run, and AI Studio deployments while blocking arbitrary origins.
+  if (parsed.protocol !== 'https:') return false;
+  return (
+    hostname.endsWith('.vercel.app') ||
+    hostname.endsWith('.run.app') ||
+    hostname === 'ai.studio' ||
+    hostname.endsWith('.ai.studio')
+  );
+}
+
+function matchesOriginPattern(normalizedOrigin: string, hostname: string, pattern: string): boolean {
+  if (pattern === normalizedOrigin) return true;
+  if (pattern.startsWith('https://*.')) {
+    const suffix = pattern.slice('https://*'.length); // e.g. ".vercel.app"
+    return normalizedOrigin.startsWith('https://') && hostname.endsWith(suffix);
+  }
+  return false;
+}
+
+export function sanitizeUntrustedPromptText(value: unknown, maxLength = 4000): string {
+  const raw = typeof value === 'string' ? value : '';
+  return raw
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, ' ')
+    .replace(/<\/?(entrada_usuario|contexto_local)>/gi, '[delimitador]')
+    .trim()
+    .slice(0, maxLength);
+}
+
+function clampString(value: unknown, maxLength: number): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\x00-\x1F\x7F]/g, ' ').trim().slice(0, maxLength);
+}
+
+function clampQuantity(value: unknown, fallback = 1): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return fallback;
+  return Math.min(MAX_QUANTITY, Math.round(num * 1000) / 1000);
+}
+
+export function sanitizeSingleExtractedItem(raw: unknown) {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return {
+    item: clampString(obj.item, 160),
+    categoria: clampString(obj.categoria, 80),
+    comodo: clampString(obj.comodo, 80),
+    armario: clampString(obj.armario, 80),
+    caixa: clampString(obj.caixa, 80),
+    validade: clampString(obj.validade, 24),
+    quantidade: clampQuantity(obj.quantidade, 1),
+    transcricao: clampString(obj.transcricao, 4000),
+  };
+}
+
+export function sanitizeReceiptExtractedItems(raw: unknown) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_LIST_ITEMS).map((entry) => {
+    const obj = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+    const rawPrice = Number(obj.valor);
+    return {
+      item: clampString(obj.item, 160),
+      categoria: clampString(obj.categoria, 80),
+      quantidade: clampQuantity(obj.quantidade, 1),
+      ...(Number.isFinite(rawPrice) && rawPrice >= 0
+        ? { valor: Math.min(MAX_PRICE, Math.round(rawPrice * 100) / 100) }
+        : {}),
+    };
+  });
+}
+
+export function sanitizeSnapshotExtractedItems(raw: unknown) {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, MAX_LIST_ITEMS).map((entry) => {
+    const obj = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
+    const rawConf = Number(obj.confianca);
+    return {
+      item: clampString(obj.item, 160),
+      categoria: clampString(obj.categoria, 80),
+      quantidade: clampQuantity(obj.quantidade, 1),
+      comodo: clampString(obj.comodo, 80),
+      armario: clampString(obj.armario, 80),
+      caixa: clampString(obj.caixa, 80),
+      validade: clampString(obj.validade, 24),
+      marca: clampString(obj.marca, 80),
+      codigo_barras: clampString(obj.codigo_barras, 48),
+      confianca: Number.isFinite(rawConf) ? Math.max(0, Math.min(1, rawConf)) : 0,
+      observacao: clampString(obj.observacao, 240),
+    };
+  });
 }

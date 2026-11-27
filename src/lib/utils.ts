@@ -7,7 +7,14 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 // Categorias que NÃO devem ser validadas para reposição (itens duráveis)
-export const CATEGORIAS_DURAVEIS = ['ferramentas', 'ferramenta', 'utensílios', 'eletrodomésticos', 'móveis', 'eletrônicos', 'construção'];
+export const CATEGORIAS_DURAVEIS = [
+  'ferramentas',
+  'ferramenta',
+  'utensílios',
+  'eletrodomésticos',
+  'móveis',
+  'eletrônicos',
+  'construção'];
 export const CATEGORIAS_REPONIVEIS = [
   'alimentos',
   'alimento',
@@ -149,40 +156,63 @@ export const getValidityStatus = (value?: string | null, today = new Date()): Va
   return { kind: 'valid', daysUntil };
 };
 
-// Blindagem de Datas: Valida rigorosamente no formato DD/MM/AAAA brasileiro
+// Blindagem de Datas: Valida rigorosamente no formato DD/MM/AAAA brasileiro,
+// preservando anos passados explícitos (itens já vencidos) e suportando ISO / MM/AAAA.
 export const formatarData = (dataRaw?: string | null) => {
-  if (!dataRaw || dataRaw.trim() === '-' || dataRaw.trim() === '') return '';
-  
-  const regex = /(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/;
-  const match = dataRaw.trim().match(regex);
-  
-  if (!match) return '';
+  if (!dataRaw || typeof dataRaw !== 'string') return '';
+  const limpo = dataRaw.trim();
+  if (limpo === '-' || limpo === '') return '';
 
-  let dia = parseInt(match[1], 10);
-  let mes = parseInt(match[2], 10);
-  let ano = match[3] ? parseInt(match[3], 10) : new Date().getFullYear();
+  const isValidCalendarDate = (dia: number, mes: number, ano: number) => {
+    if (ano < 2000 || ano > 2099) return false;
+    if (mes < 1 || mes > 12) return false;
+    const bissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
+    const diasPorMes = [0, 31, bissexto ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return dia >= 1 && dia <= diasPorMes[mes];
+  };
 
-  if (ano < 100) ano += 2000;
+  const formatBr = (dia: number, mes: number, ano: number) =>
+    `${dia.toString().padStart(2, '0')}/${mes.toString().padStart(2, '0')}/${ano}`;
+
+  // 1. Formato ISO: YYYY-MM-DD
+  const isoMatch = limpo.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const ano = parseInt(isoMatch[1], 10);
+    const mes = parseInt(isoMatch[2], 10);
+    const dia = parseInt(isoMatch[3], 10);
+    return isValidCalendarDate(dia, mes, ano) ? formatBr(dia, mes, ano) : '';
+  }
+
+  // 2. Formato Mês/Ano: MM/YYYY ou MM-YYYY (assume último dia do mês, alinhado a getValidityStatus)
+  const monthYearMatch = limpo.match(/^(\d{1,2})[\/\-](\d{4})$/);
+  if (monthYearMatch) {
+    const mes = parseInt(monthYearMatch[1], 10);
+    const ano = parseInt(monthYearMatch[2], 10);
+    if (mes < 1 || mes > 12 || ano < 2000 || ano > 2099) return '';
+    const ultimoDia = new Date(ano, mes, 0).getDate();
+    return formatBr(ultimoDia, mes, ano);
+  }
+
+  // 3. Formato Brasileiro: DD/MM/YYYY, DD/MM/YY ou DD/MM (ano omitido assume ano atual)
+  const brMatch = limpo.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2}|\d{4}))?$/);
+  if (!brMatch) return '';
+
+  let dia = parseInt(brMatch[1], 10);
+  let mes = parseInt(brMatch[2], 10);
+  const hasExplicitYear = Boolean(brMatch[3]);
+  let ano = hasExplicitYear ? parseInt(brMatch[3], 10) : new Date().getFullYear();
+
+  if (hasExplicitYear && ano < 100) {
+    ano += 2000;
+  }
 
   if (mes > 12 && dia <= 12) {
     [dia, mes] = [mes, dia];
   }
 
-  if (mes < 1 || mes > 12) return '';
+  if (!isValidCalendarDate(dia, mes, ano)) return '';
 
-  const bissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
-  const diasPorMes = [0, 31, bissexto ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  const maxDia = diasPorMes[mes];
-
-  if (dia < 1 || dia > maxDia) return '';
-  if (ano < 2020 || ano > 2099) return '';
-
-  const anoAtual = new Date().getFullYear();
-  if (ano < anoAtual) {
-    ano = anoAtual;
-  }
-
-  return `${dia.toString().padStart(2, '0')}/${mes.toString().padStart(2, '0')}/${ano}`;
+  return formatBr(dia, mes, ano);
 };
 
 export const compressImage = (file: File, maxWidth = 800, maxHeight = Number.POSITIVE_INFINITY): Promise<string> => {

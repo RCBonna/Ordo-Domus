@@ -8,13 +8,17 @@ const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi;
 const LONG_NUMBER_PATTERN = /\b\d{6,}\b/g;
 const SENSITIVE_KEYS = new Set([
+  'apikey',
+  'audiobase64',
   'authorization',
+  'codigo_convite',
+  'codigoconvite',
   'cookie',
   'email',
-  'imageBase64',
-  'audioBase64',
+  'imagebase64',
   'password',
   'request_body',
+  'service_role',
   'text',
   'token',
   'transcricao',
@@ -54,6 +58,8 @@ const scrubValue = (value: unknown, seen = new WeakSet<object>(), depth = 0): un
     return acc;
   }, {});
 };
+
+export const scrubObservabilityValue = (value: unknown) => scrubValue(value);
 
 const scrubEvent = (event: Sentry.ErrorEvent): Sentry.ErrorEvent =>
   scrubValue(event) as Sentry.ErrorEvent;

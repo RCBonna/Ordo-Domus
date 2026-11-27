@@ -194,8 +194,12 @@ export function MainHeader({
                   variant="outline" 
                   size="icon" 
                   title="SaaS Admin (Métricas Globais)"
-                  className="relative w-11 h-11 rounded-2xl border-emerald-200 text-emerald-600 hover:border-emerald-400 hover:bg-emerald-50 transition-all group dark:border-emerald-900/60 dark:text-emerald-300 dark:hover:bg-emerald-950/40"
-                  onClick={() => setActiveTab('saas-admin')}
+                  className={`relative w-11 h-11 rounded-2xl transition-all group ${
+                    activeTab === 'saas-admin'
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-200'
+                      : 'border-emerald-200 text-emerald-600 hover:border-emerald-400 hover:bg-emerald-50 dark:border-emerald-900/60 dark:text-emerald-300 dark:hover:bg-emerald-950/40'
+                  }`}
+                  onClick={() => setActiveTab(activeTab === 'saas-admin' ? (unidadeAtiva ? 'dashboard' : 'entrada') : 'saas-admin')}
                 >
                   <BarChart2 className="w-5 h-5 group-hover:scale-110 transition-transform" />
                 </Button>

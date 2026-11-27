@@ -55,7 +55,7 @@ export default function OrdoDomus() {
     ensureAiConsent,
   } = useAiConsent(currentUserEmail);
   const themePreference = useThemePreference(currentUserEmail);
-  
+
   // Confirmation State
   const [confirmConfig, setConfirmConfig] = useState<{
     isOpen: boolean;
@@ -66,7 +66,7 @@ export default function OrdoDomus() {
     isOpen: false,
     title: '',
     message: '',
-    onConfirm: () => {}
+    onConfirm: () => { }
   });
 
   // Extraction logic
@@ -102,6 +102,8 @@ export default function OrdoDomus() {
   const {
     fullInventory,
     isInventoryLoading,
+    hasLoadedInventory,
+    invalidateInventoryCache,
     searchTerm, setSearchTerm,
     categoryFilter, setCategoryFilter,
     roomFilter, setRoomFilter,
@@ -121,6 +123,10 @@ export default function OrdoDomus() {
     handleDeleteItem: rawHandleDelete,
     handleConsumeItem
   } = useInventory(unidadeAtiva?.id, addHistoryItem);
+
+  useEffect(() => {
+    invalidateInventoryCache();
+  }, [history.length, invalidateInventoryCache]);
 
   const {
     dashboardMetrics,
@@ -176,12 +182,12 @@ export default function OrdoDomus() {
 
   // Carregar inventário ao mudar de aba e alimentar sugestoes de local da entrada
   useEffect(() => {
-    if (unidadeAtiva && (activeTab === 'entrada' || activeTab === 'inventário' || activeTab === 'dashboard' || activeTab === 'consumo')) {
-      carregarInventarioCompleto();
+    if (unidadeAtiva?.id && (activeTab === 'entrada' || activeTab === 'inventário' || activeTab === 'dashboard' || activeTab === 'consumo')) {
+      void carregarInventarioCompleto();
     }
   }, [
     activeTab,
-    unidadeAtiva,
+    unidadeAtiva?.id,
     searchTerm,
     categoryFilter,
     roomFilter,
@@ -192,7 +198,7 @@ export default function OrdoDomus() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-foreground transition-colors dark:bg-background">
-      <MainHeader 
+      <MainHeader
         unidades={unidades}
         unidadeAtiva={unidadeAtiva}
         setUnidadeAtiva={setUnidadeAtiva}
@@ -239,6 +245,8 @@ export default function OrdoDomus() {
           inventory={{
             fullInventory,
             isInventoryLoading,
+            hasLoadedInventory,
+            invalidateInventoryCache,
             searchTerm,
             setSearchTerm,
             categoryFilter,
@@ -327,7 +335,7 @@ export default function OrdoDomus() {
         </Suspense>
       )}
 
-      <ConfirmModal 
+      <ConfirmModal
         isOpen={confirmConfig.isOpen}
         title={confirmConfig.title}
         message={confirmConfig.message}

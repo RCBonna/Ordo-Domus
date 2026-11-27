@@ -104,6 +104,27 @@ export function WorkspaceContent({
 
   if (!currentUserEmail || isAuthLoading) return null;
 
+  if (activeTab === 'saas-admin' && isSystemAdmin) {
+    return (
+      <div className="transition-all duration-500 opacity-100 scale-100 space-y-4">
+        {!unidadeAtiva && (
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setActiveTab('entrada')}
+              className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-black uppercase tracking-widest text-slate-600 shadow-sm transition-colors hover:border-primary/30 hover:text-primary dark:border-border dark:bg-card dark:text-muted-foreground dark:hover:text-foreground"
+            >
+              Voltar ao Onboarding
+            </button>
+          </div>
+        )}
+        <Suspense key="tab-saas-admin" fallback={<LazySectionFallback label="Carregando painel SaaS..." />}>
+          <SaasAdminDashboard />
+        </Suspense>
+      </div>
+    );
+  }
+
   if (!unidadeAtiva) {
     return (
       <div className="transition-all duration-500 opacity-100 scale-100">
@@ -174,6 +195,7 @@ export function WorkspaceContent({
             key="tab-inventario"
             inventory={inventory.fullInventory}
             isInventoryLoading={inventory.isInventoryLoading}
+            hasLoadedInventory={inventory.hasLoadedInventory}
             isConsumoMode={isConsumoMode}
             searchTerm={inventory.searchTerm}
             setSearchTerm={inventory.setSearchTerm}
@@ -189,6 +211,10 @@ export function WorkspaceContent({
             setInventoryPageSize={inventory.setInventoryPageSize}
             inventoryTotal={inventory.inventoryTotal}
             clearInventoryFilters={inventory.clearInventoryFilters}
+            onNavigateToEntry={() => {
+              setActiveTab('entrada');
+              setIsConsumoMode(false);
+            }}
             onConsume={inventory.handleConsumeItem}
             onDelete={onDeleteInventoryItem}
             onUpdate={inventory.handleUpdateItem}
@@ -237,12 +263,6 @@ export function WorkspaceContent({
                 setActiveTab('inventário');
               }}
             />
-          </Suspense>
-        )}
-
-        {activeTab === 'saas-admin' && isSystemAdmin && (
-          <Suspense key="tab-saas-admin" fallback={<LazySectionFallback label="Carregando painel SaaS..." />}>
-            <SaasAdminDashboard />
           </Suspense>
         )}
       </AnimatePresence>
