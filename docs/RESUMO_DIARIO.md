@@ -260,3 +260,9 @@
 - Issue #48 (Fase A): Web Push PWA (manifest.webmanifest, sw.js, webPush.ts, notificationRepository.ts, UnitSettingsPanel), tabelas preferencias_notificacao e push_subscriptions com RLS, Edge Function send-push-alerts e secrets VAPID.
 
 - Issue #49 (Fase B): canal Telegram (canais_telegram_unidade, gerar_codigo_vinculo_telegram, telegram-webhook, send-telegram-alert) e E-mail via Resend (send-email-digest), preferencias canal_email/canal_telegram, UI em UnitSettingsPanel e botoes na ShoppingList.
+
+- Issue #50 (Prioridade 1): tabela alert_dispatch_logs (deduplicacao diaria), Edge Functions notify-new-invite (disparo automatico em Onboarding.tsx) e run-scheduled-alerts (resumo diario Push/Telegram/E-mail via CRON_SECRET).
+
+- Issues #51 (Prioridade 3 registrada) e #52 (Prioridade 2 - Modo Mercado): checklist offline no localStorage por unidade (marketChecklist.ts + testes), barra de progresso do carrinho, stepper de quantidade e entrada em lote no estoque via ShoppingList.tsx.
+
+- Tema padrao alterado para 'system' (useThemePreference.ts) para detectar automaticamente a cor do sistema operacional ja na tela de login.

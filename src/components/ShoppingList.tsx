@@ -1,12 +1,23 @@
 import { motion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { AlertTriangle, Archive, Check, CheckCircle2, Copy, Mail, MapPin, MessageCircle, PackageSearch, Plus, Send, ShoppingCart, X } from 'lucide-react';
+import { AlertTriangle, Archive, Check, CheckCircle2, Copy, Loader2, Mail, MapPin, MessageCircle, Minus, PackageSearch, Plus, Send, ShoppingBag, ShoppingCart, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatarTexto } from '@/src/lib/utils';
 import { buildShoppingListWhatsAppText, buildWhatsAppShareUrl } from '../lib/whatsappShare';
+import {
+  loadMarketChecklist,
+  removeMarketKeys,
+  saveMarketChecklist,
+  setMarketItemQuantity,
+  toggleMarketItem,
+  type MarketChecklistState,
+} from '../lib/marketChecklist';
+import { upsertInventoryItem } from '../repositories/inventoryRepository';
+import { insertInventoryMovement } from '../repositories/movementRepository';
+import { getCurrentUserId } from '../repositories/authRepository';
 import { sendEmailDigest, sendTelegramAlert } from '../repositories/notificationRepository';
 import type { CompleteManualShoppingItemForm, ManualShoppingItem, ShoppingListItem, ZeroStockLocation } from '../types/domain';
 
@@ -48,9 +59,95 @@ export function ShoppingList({
   const [manualName, setManualName] = useState('');
   const [manualQuantity, setManualQuantity] = useState(1);
   const [manualNote, setManualNote] = useState('');
+  const [marketState, setMarketState] = useState<MarketChecklistState>(() => loadMarketChecklist(unidadeId));
+  const [isCheckingOutMarket, setIsCheckingOutMarket] = useState(false);
+
+  useEffect(() => {
+    setMarketState(loadMarketChecklist(unidadeId));
+  }, [unidadeId]);
+
+  const updateMarketState = (updater: (prev: MarketChecklistState) => MarketChecklistState) => {
+    setMarketState((prev) => {
+      const next = updater(prev);
+      saveMarketChecklist(unidadeId, next);
+      return next;
+    });
+  };
+
   const missingItems = items.filter((item) => item.prioridade === 'faltando');
   const lowStockItems = items.filter((item) => item.prioridade === 'baixo');
   const hasAutomaticAlerts = items.length + zeroStockLocations.length > 0;
+  const totalCartTargets = items.length + manualItems.length;
+  const validCheckedKeys = marketState.checkedKeys.filter(
+    (key) =>
+      items.some((i) => `auto:${i.id}` === key) ||
+      manualItems.some((m) => `manual:${m.id}` === key),
+  );
+
+  const handleCheckoutMarketCart = async () => {
+    if (!unidadeId || validCheckedKeys.length === 0 || !canManageManual) return;
+    setIsCheckingOutMarket(true);
+    let completedCount = 0;
+    const completedKeys: string[] = [];
+
+    try {
+      const userId = await getCurrentUserId();
+
+      for (const key of validCheckedKeys) {
+        const qty = Math.max(1, marketState.quantities[key] ?? 1);
+        if (key.startsWith('auto:')) {
+          const itemId = key.slice(5);
+          const autoItem = items.find((i) => i.id === itemId);
+          if (!autoItem) continue;
+          const comodo = autoItem.comodos[0] || 'Despensa';
+          await upsertInventoryItem({
+            unidadeId,
+            nome: autoItem.nome,
+            categoria: autoItem.categoria || 'Geral',
+            comodo,
+            armario: '',
+            caixa: '',
+            quantidade: qty,
+            validade: '',
+          });
+          await insertInventoryMovement({
+            unidade_id: unidadeId,
+            item_nome: autoItem.nome,
+            categoria: autoItem.categoria || 'Geral',
+            comodo,
+            quantidade: qty,
+            tipo: 'entrada',
+            user_id: userId ?? undefined,
+          });
+          completedCount += 1;
+          completedKeys.push(key);
+        } else if (key.startsWith('manual:')) {
+          const manualId = key.slice(7);
+          const manualItem = manualItems.find((m) => m.id === manualId);
+          if (!manualItem) continue;
+          const defaults = await onPrepareManualItem(manualItem);
+          await onCompleteManualItem(manualItem, {
+            ...defaults,
+            categoria: defaults.categoria || 'Geral',
+            comodo: defaults.comodo || 'Despensa',
+            quantidade: marketState.quantities[key] ?? manualItem.quantidade ?? 1,
+          });
+          completedCount += 1;
+          completedKeys.push(key);
+        }
+      }
+
+      if (completedKeys.length > 0) {
+        updateMarketState((prev) => removeMarketKeys(prev, completedKeys));
+        onRefresh();
+        toast.success(`${completedCount} item(ns) adicionados ao estoque!`);
+      }
+    } catch {
+      toast.error('Erro ao dar entrada nos itens marcados.');
+    } finally {
+      setIsCheckingOutMarket(false);
+    }
+  };
 
   const handleSubmitManualItem = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -171,6 +268,15 @@ export function ShoppingList({
           )}
           <Button
             type="button"
+            variant={marketState.isMarketMode ? 'default' : 'outline'}
+            onClick={() => updateMarketState((prev) => ({ ...prev, isMarketMode: !prev.isMarketMode }))}
+            className="h-12 rounded-2xl font-black"
+          >
+            <ShoppingBag className="mr-2 h-4 w-4" />
+            {marketState.isMarketMode ? 'Sair do Mercado' : 'Modo Mercado'}
+          </Button>
+          <Button
+            type="button"
             variant="outline"
             onClick={onRefresh}
             disabled={isLoading}
@@ -181,6 +287,56 @@ export function ShoppingList({
           </Button>
         </div>
       </div>
+
+      {marketState.isMarketMode && (
+        <div className="rounded-[28px] border border-emerald-200 bg-emerald-50/70 p-5 shadow-sm dark:border-emerald-900/60 dark:bg-emerald-950/20">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div>
+              <p className="text-xs font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-300">
+                Modo Mercado ativo (salvo offline no aparelho)
+              </p>
+              <p className="mt-1 text-lg font-black text-slate-900 dark:text-foreground">
+                {validCheckedKeys.length} de {totalCartTargets} itens no carrinho
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {validCheckedKeys.length > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => updateMarketState((prev) => removeMarketKeys(prev, validCheckedKeys))}
+                  className="h-11 rounded-xl font-black"
+                >
+                  Limpar marcados
+                </Button>
+              )}
+              {canManageManual && validCheckedKeys.length > 0 && (
+                <Button
+                  type="button"
+                  disabled={isCheckingOutMarket}
+                  onClick={handleCheckoutMarketCart}
+                  className="h-11 rounded-xl bg-emerald-600 font-black text-white hover:bg-emerald-700"
+                >
+                  {isCheckingOutMarket ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Check className="mr-2 h-4 w-4" />
+                  )}
+                  Dar entrada nos marcados ({validCheckedKeys.length})
+                </Button>
+              )}
+            </div>
+          </div>
+          {totalCartTargets > 0 && (
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-emerald-100 dark:bg-emerald-950/60">
+              <div
+                className="h-full rounded-full bg-emerald-600 transition-all duration-300 dark:bg-emerald-400"
+                style={{ width: `${Math.round((validCheckedKeys.length / totalCartTargets) * 100)}%` }}
+              />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="space-y-6">
         {canManageManual && (
@@ -198,6 +354,11 @@ export function ShoppingList({
             onCompleteItem={onCompleteManualItem}
             onPrepareItem={onPrepareManualItem}
             isCompletingItemId={isCompletingManualItemId}
+            marketMode={marketState.isMarketMode}
+            checkedKeys={marketState.checkedKeys}
+            marketQuantities={marketState.quantities}
+            onToggleMarketKey={(key) => updateMarketState((prev) => toggleMarketItem(prev, key))}
+            onChangeMarketQty={(key, qty) => updateMarketState((prev) => setMarketItemQuantity(prev, key, qty))}
           />
         )}
 
@@ -219,6 +380,11 @@ export function ShoppingList({
               tone="rose"
               items={missingItems}
               onNavigateToItem={onNavigateToItem}
+              marketMode={marketState.isMarketMode}
+              checkedKeys={marketState.checkedKeys}
+              marketQuantities={marketState.quantities}
+              onToggleMarketKey={(key) => updateMarketState((prev) => toggleMarketItem(prev, key))}
+              onChangeMarketQty={(key, qty) => updateMarketState((prev) => setMarketItemQuantity(prev, key, qty))}
             />
             <ShoppingGroup
               title="Estoque baixo"
@@ -227,6 +393,11 @@ export function ShoppingList({
               tone="amber"
               items={lowStockItems}
               onNavigateToItem={onNavigateToItem}
+              marketMode={marketState.isMarketMode}
+              checkedKeys={marketState.checkedKeys}
+              marketQuantities={marketState.quantities}
+              onToggleMarketKey={(key) => updateMarketState((prev) => toggleMarketItem(prev, key))}
+              onChangeMarketQty={(key, qty) => updateMarketState((prev) => setMarketItemQuantity(prev, key, qty))}
             />
           </div>
           <ZeroStockLocationGroup
@@ -254,6 +425,11 @@ interface ManualShoppingSectionProps {
   onCompleteItem: (item: ManualShoppingItem, form: CompleteManualShoppingItemForm) => Promise<void>;
   onPrepareItem: (item: ManualShoppingItem) => Promise<CompleteManualShoppingItemForm>;
   isCompletingItemId: string | null;
+  marketMode: boolean;
+  checkedKeys: string[];
+  marketQuantities: Record<string, number>;
+  onToggleMarketKey: (key: string) => void;
+  onChangeMarketQty: (key: string, qty: number) => void;
 }
 
 function ManualShoppingSection({
@@ -270,6 +446,11 @@ function ManualShoppingSection({
   onCompleteItem,
   onPrepareItem,
   isCompletingItemId,
+  marketMode,
+  checkedKeys,
+  marketQuantities,
+  onToggleMarketKey,
+  onChangeMarketQty,
 }: ManualShoppingSectionProps) {
   const [editingPurchaseId, setEditingPurchaseId] = useState<string | null>(null);
   const [purchaseForm, setPurchaseForm] = useState<CompleteManualShoppingItemForm>({
@@ -338,15 +519,56 @@ function ManualShoppingSection({
 
       {items.length > 0 && (
         <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-2">
-          {items.map((item) => (
-            <div key={item.id} className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4 dark:border-border dark:bg-muted/50">
+          {items.map((item) => {
+            const marketKey = `manual:${item.id}`;
+            const isChecked = checkedKeys.includes(marketKey);
+            const marketQty = marketQuantities[marketKey] ?? item.quantidade ?? 1;
+            return (
+            <div key={item.id} className={`rounded-2xl border p-4 transition-all ${marketMode && isChecked ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/60 dark:bg-emerald-950/20' : 'border-slate-100 bg-slate-50/60 dark:border-border dark:bg-muted/50'}`}>
               <div className="flex items-center justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-black text-slate-800 dark:text-foreground">{formatarTexto(item.nome)}</p>
-                  <p className="mt-1 truncate text-xs font-bold text-slate-400 dark:text-muted-foreground">
-                    Qtd. {item.quantidade}{item.observacao ? ` - ${item.observacao}` : ''}
-                  </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  {marketMode && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleMarketKey(marketKey)}
+                      aria-label={`Marcar ${item.nome} no carrinho`}
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 transition-colors ${
+                        isChecked
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-slate-300 bg-white dark:border-border dark:bg-card'
+                      }`}
+                    >
+                      {isChecked && <Check className="h-4 w-4" />}
+                    </button>
+                  )}
+                  <div className="min-w-0">
+                    <p className={`truncate text-sm font-black text-slate-800 dark:text-foreground ${marketMode && isChecked ? 'line-through opacity-60' : ''}`}>
+                      {formatarTexto(item.nome)}
+                    </p>
+                    <p className="mt-1 truncate text-xs font-bold text-slate-400 dark:text-muted-foreground">
+                      Qtd. {item.quantidade}{item.observacao ? ` - ${item.observacao}` : ''}
+                    </p>
+                  </div>
                 </div>
+                {marketMode && (
+                  <div className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-1.5 py-1 dark:border-border dark:bg-card">
+                    <button
+                      type="button"
+                      onClick={() => onChangeMarketQty(marketKey, Math.max(1, marketQty - 1))}
+                      className="p-1 text-slate-500 hover:text-slate-900 dark:text-muted-foreground dark:hover:text-foreground"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="min-w-[20px] text-center text-xs font-black">{marketQty}</span>
+                    <button
+                      type="button"
+                      onClick={() => onChangeMarketQty(marketKey, marketQty + 1)}
+                      className="p-1 text-slate-500 hover:text-slate-900 dark:text-muted-foreground dark:hover:text-foreground"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
@@ -431,7 +653,8 @@ function ManualShoppingSection({
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>
@@ -502,9 +725,26 @@ interface ShoppingGroupProps {
   tone: 'rose' | 'amber';
   items: ShoppingListItem[];
   onNavigateToItem: (nome: string) => void;
+  marketMode: boolean;
+  checkedKeys: string[];
+  marketQuantities: Record<string, number>;
+  onToggleMarketKey: (key: string) => void;
+  onChangeMarketQty: (key: string, qty: number) => void;
 }
 
-function ShoppingGroup({ title, description, icon, tone, items, onNavigateToItem }: ShoppingGroupProps) {
+function ShoppingGroup({
+  title,
+  description,
+  icon,
+  tone,
+  items,
+  onNavigateToItem,
+  marketMode,
+  checkedKeys,
+  marketQuantities,
+  onToggleMarketKey,
+  onChangeMarketQty,
+}: ShoppingGroupProps) {
   const toneClasses = tone === 'rose'
     ? 'bg-rose-50 text-rose-600 border-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300'
     : 'bg-amber-50 text-amber-600 border-amber-100 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300';
@@ -532,29 +772,78 @@ function ShoppingGroup({ title, description, icon, tone, items, onNavigateToItem
         </div>
       ) : (
         <div className="space-y-3">
-          {items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onNavigateToItem(item.nome)}
-              className="flex w-full items-center justify-between gap-4 rounded-2xl border border-slate-100 bg-slate-50/60 p-4 text-left transition-all hover:border-primary/20 hover:bg-primary/5 dark:border-border dark:bg-muted/50 dark:hover:bg-accent"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-black text-slate-800 dark:text-foreground">{formatarTexto(item.nome)}</p>
-                <p className="mt-1 truncate text-xs font-bold text-slate-400 dark:text-muted-foreground">
-                  {formatarTexto(item.categoria || 'Sem categoria')} - {formatarComodos(item.comodos)}
-                </p>
-                {item.totalRegistros > 1 && (
-                  <p className="mt-1 text-[11px] font-black uppercase tracking-widest text-slate-300 dark:text-muted-foreground">
-                    Soma de {item.totalRegistros} registros
-                  </p>
+          {items.map((item) => {
+            const marketKey = `auto:${item.id}`;
+            const isChecked = checkedKeys.includes(marketKey);
+            const marketQty = marketQuantities[marketKey] ?? 1;
+            return (
+              <div
+                key={item.id}
+                className={`flex w-full items-center justify-between gap-4 rounded-2xl border p-4 transition-all ${
+                  marketMode && isChecked
+                    ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/60 dark:bg-emerald-950/20'
+                    : 'border-slate-100 bg-slate-50/60 hover:border-primary/20 hover:bg-primary/5 dark:border-border dark:bg-muted/50 dark:hover:bg-accent'
+                }`}
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  {marketMode && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleMarketKey(marketKey)}
+                      aria-label={`Marcar ${item.nome} no carrinho`}
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 transition-colors ${
+                        isChecked
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-slate-300 bg-white dark:border-border dark:bg-card'
+                      }`}
+                    >
+                      {isChecked && <Check className="h-4 w-4" />}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => (marketMode ? onToggleMarketKey(marketKey) : onNavigateToItem(item.nome))}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <p className={`truncate text-sm font-black text-slate-800 dark:text-foreground ${marketMode && isChecked ? 'line-through opacity-60' : ''}`}>
+                      {formatarTexto(item.nome)}
+                    </p>
+                    <p className="mt-1 truncate text-xs font-bold text-slate-400 dark:text-muted-foreground">
+                      {formatarTexto(item.categoria || 'Sem categoria')} - {formatarComodos(item.comodos)}
+                    </p>
+                    {item.totalRegistros > 1 && (
+                      <p className="mt-1 text-[11px] font-black uppercase tracking-widest text-slate-300 dark:text-muted-foreground">
+                        Soma de {item.totalRegistros} registros
+                      </p>
+                    )}
+                  </button>
+                </div>
+                {marketMode ? (
+                  <div className="flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 bg-white px-1.5 py-1 dark:border-border dark:bg-card">
+                    <button
+                      type="button"
+                      onClick={() => onChangeMarketQty(marketKey, Math.max(1, marketQty - 1))}
+                      className="p-1 text-slate-500 hover:text-slate-900 dark:text-muted-foreground dark:hover:text-foreground"
+                    >
+                      <Minus className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="min-w-[20px] text-center text-xs font-black">{marketQty}</span>
+                    <button
+                      type="button"
+                      onClick={() => onChangeMarketQty(marketKey, marketQty + 1)}
+                      className="p-1 text-slate-500 hover:text-slate-900 dark:text-muted-foreground dark:hover:text-foreground"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="shrink-0 rounded-xl bg-white px-3 py-2 text-xs font-black text-slate-500 shadow-sm dark:bg-card dark:text-muted-foreground">
+                    Total {item.quantidade}
+                  </div>
                 )}
               </div>
-              <div className="shrink-0 rounded-xl bg-white px-3 py-2 text-xs font-black text-slate-500 shadow-sm dark:bg-card dark:text-muted-foreground">
-                Total {item.quantidade}
-              </div>
-            </button>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

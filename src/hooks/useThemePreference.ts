@@ -4,7 +4,7 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type ResolvedTheme = 'light' | 'dark';
 
 export const THEME_STORAGE_PREFIX = 'ordo_domus_theme_preference_v1';
-export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'light';
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'system';
 
 export function useThemePreference(userKey?: string | null) {
   const storageKey = useMemo(() => buildThemeStorageKey(userKey), [userKey]);

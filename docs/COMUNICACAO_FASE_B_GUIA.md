@@ -127,3 +127,31 @@ Quando você autorizar a implementação da Fase B, reaproveitamos a tabela `pre
    - `telegram-webhook` (recebe o `/start` quando o bot entra no grupo e salva o `chat_id`)
    - `send-telegram-alert` (envia lista de compras e alertas para o grupo)
    - `send-email-digest` (envia resumo por e-mail via Resend)
+
+---
+
+## Parte 4 — Alertas Automáticos Agendados (Issue #50 / Prioridade 1)
+
+1. **Aviso instantâneo de novo convite (`notify-new-invite`):**
+   - Disparado automaticamente quando alguém solicita acesso em `Onboarding.tsx`.
+   - Envia **Push**, **Telegram** e **E-mail** para os administradores aprovados da unidade.
+
+2. **Resumo diário automático (`run-scheduled-alerts`):**
+   - Varre itens vencendo em até 7 dias / vencidos e itens para comprar (`quantidade <= 1` ou `lista_compras` pendente), com deduplicação diária na tabela `alert_dispatch_logs`.
+   - Para agendar todo dia às **08h00 (BRT / 11:00 UTC)** no **SQL Editor do Supabase** (com extensões `pg_cron` e `pg_net` habilitadas):
+     ```sql
+     select cron.schedule(
+       'ordo-domus-daily-alerts',
+       '0 11 * * *',
+       $$
+       select net.http_post(
+         url := 'https://qzjvmacptvpmysbezyjb.supabase.co/functions/v1/run-scheduled-alerts',
+         headers := jsonb_build_object(
+           'Content-Type', 'application/json',
+           'x-cron-secret', '<SEU_CRON_SECRET>'
+         ),
+         body := '{}'::jsonb
+       );
+       $$
+     );
+     ```

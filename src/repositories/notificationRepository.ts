@@ -177,3 +177,13 @@ export async function sendEmailDigest(
   if (error) throw error;
   return { sent: Number((data as { sent?: number })?.sent ?? 0) };
 }
+
+export async function notifyNewInviteAccess(requesterName: string): Promise<void> {
+  try {
+    await supabase.functions.invoke('notify-new-invite', {
+      body: { requesterName },
+    });
+  } catch {
+    // Notificacao em segundo plano nao deve bloquear a solicitacao de acesso
+  }
+}

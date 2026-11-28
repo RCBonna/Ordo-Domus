@@ -7,6 +7,7 @@ import { Loader2, Plus, LogIn, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { getErrorMessage } from '../lib/utils';
 import { logger } from '../lib/logger';
 import { createUnitWithAdmin, requestUnitAccessByInvite } from '../repositories/unitGovernanceRepository';
+import { notifyNewInviteAccess } from '../repositories/notificationRepository';
 
 interface OnboardingProps {
   onSuccess: () => void;
@@ -57,6 +58,8 @@ export default function Onboarding({ onSuccess }: OnboardingProps) {
         codigoConvite: codigoLimpo,
         nomeExibicao,
       });
+
+      void notifyNewInviteAccess(nomeExibicao);
 
       setMessage({ type: 'success', text: 'Solicitação enviada! O administrador da unidade precisa aprovar seu acesso.' });
       setCodigoUnidade('');
