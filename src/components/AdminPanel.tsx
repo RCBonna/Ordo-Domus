@@ -147,6 +147,21 @@ export default function AdminPanel({ unidadeId, papel, unidadeNome }: Props) {
     }
   };
 
+  const alterarPapelMembro = async (userId: string, novoPapel: 'morador' | 'convidado') => {
+    const { error } = await supabase.rpc('alterar_papel_membro', {
+      p_unidade_id: unidadeId,
+      p_user_id: userId,
+      p_papel: novoPapel,
+    });
+
+    if (!error) {
+      setMembros(prev => prev.map(m => m.user_id === userId ? { ...m, papel: novoPapel } : m));
+      toast.success(`Papel atualizado para ${novoPapel === 'morador' ? 'Morador' : 'Convidado'}.`);
+    } else {
+      toast.error("Erro ao alterar papel do membro.");
+    }
+  };
+
   const copiarCodigo = () => {
     navigator.clipboard.writeText(codigoConvite);
     setCopiado(true);
@@ -364,9 +379,17 @@ export default function AdminPanel({ unidadeId, papel, unidadeNome }: Props) {
                       <span className={`text-sm font-black text-slate-700 dark:text-foreground ${identity.isFallback ? 'font-mono text-xs' : ''}`}>
                         {identity.primary}
                       </span>
-                      {membro.papel === 'admin' && (
+                      {membro.papel === 'admin' ? (
                         <Badge variant="secondary" className="border-none bg-blue-50 px-2 py-0.5 text-[9px] font-black tracking-widest text-blue-600 dark:bg-blue-950/40 dark:text-blue-300">
                           ADMIN
+                        </Badge>
+                      ) : membro.papel === 'morador' ? (
+                        <Badge variant="secondary" className="border-none bg-emerald-50 px-2 py-0.5 text-[9px] font-black tracking-widest text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                          MORADOR
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary" className="border-none bg-slate-100 px-2 py-0.5 text-[9px] font-black tracking-widest text-slate-600 dark:bg-muted dark:text-muted-foreground">
+                          CONVIDADO
                         </Badge>
                       )}
                     </div>
@@ -381,6 +404,15 @@ export default function AdminPanel({ unidadeId, papel, unidadeNome }: Props) {
                 
                 {membro.papel !== 'admin' && (
                   <div className="flex items-center gap-2">
+                    <select
+                      aria-label={`Papel de ${identity.primary}`}
+                      value={membro.papel === 'morador' ? 'morador' : 'convidado'}
+                      onChange={(e) => alterarPapelMembro(membro.user_id, e.target.value as 'morador' | 'convidado')}
+                      className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-primary/20 dark:border-border dark:bg-muted dark:text-foreground"
+                    >
+                      <option value="convidado">Convidado (Leitura)</option>
+                      <option value="morador">Morador (Adicionar)</option>
+                    </select>
                     <Button 
                       variant="ghost" 
                       onClick={() => {

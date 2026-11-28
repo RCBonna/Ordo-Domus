@@ -1,0 +1,10 @@
+{
+  "name": "Ordo Domus",
+  "short_name": "Ordo Domus",
+  "description": "Gestão inteligente de inventário e despensa da casa.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "lang": "pt-BR"
+}

@@ -1,4 +1,4 @@
-export type UnitRole = 'admin' | 'convidado';
+export type UnitRole = 'admin' | 'morador' | 'convidado';
 export type UnitMemberStatus = 'pendente' | 'aprovado';
 export type MovementType = 'entrada' | 'consumo' | 'ajuste' | 'exclusao';
 

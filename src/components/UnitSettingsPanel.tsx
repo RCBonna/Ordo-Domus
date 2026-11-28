@@ -1,12 +1,27 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Building2, Loader2, Monitor, Moon, Save, Settings, ShieldCheck, Sun } from 'lucide-react';
+import { Bell, BellOff, Building2, Loader2, Monitor, Moon, Save, Send, Settings, Sun } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '../lib/supabaseClient';
 import { logger } from '../lib/logger';
+import {
+  getActiveBrowserPushEndpoint,
+  isWebPushSupported,
+  subscribeBrowserToWebPush,
+  unsubscribeBrowserFromWebPush,
+} from '../lib/webPush';
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  deactivatePushSubscription,
+  fetchNotificationPreferences,
+  saveNotificationPreferences,
+  savePushSubscription,
+  sendTestPushAlert,
+  type NotificationPreferences,
+} from '../repositories/notificationRepository';
 import type { ResolvedTheme, ThemePreference } from '../hooks/useThemePreference';
 
 interface UpdatedUnit {
@@ -57,6 +72,31 @@ export function UnitSettingsPanel({
 }: UnitSettingsPanelProps) {
   const [name, setName] = useState(unidadeNome);
   const [isSaving, setIsSaving] = useState(false);
+  const [pushSupported] = useState(() => isWebPushSupported());
+  const [pushEndpoint, setPushEndpoint] = useState<string | null>(null);
+  const [isPushBusy, setIsPushBusy] = useState(false);
+  const [isTestingPush, setIsTestingPush] = useState(false);
+  const [prefs, setPrefs] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const [{ data }, endpoint] = await Promise.all([
+        supabase.auth.getUser(),
+        getActiveBrowserPushEndpoint(),
+      ]);
+      if (!active) return;
+      const uid = data.user?.id ?? null;
+      setUserId(uid);
+      setPushEndpoint(endpoint);
+      if (uid) {
+        const loaded = await fetchNotificationPreferences(unidadeId, uid);
+        if (active) setPrefs(loaded);
+      }
+    })();
+    return () => { active = false; };
+  }, [unidadeId]);
   const isAdmin = papel === 'admin';
   const normalizedName = name.trim();
   const hasChanges = normalizedName !== unidadeNome.trim();
@@ -147,7 +187,10 @@ export function UnitSettingsPanel({
       </div>
 
       <div className="grid gap-3 sm:grid-cols-3">
-        <GovernanceTile label="Papel atual" value={papel === 'admin' ? 'Admin' : 'Convidado'} />
+        <GovernanceTile
+          label="Papel atual"
+          value={papel === 'admin' ? 'Admin' : papel === 'morador' ? 'Morador' : 'Convidado'}
+        />
         <GovernanceTile label="Identificador" value={unidadeId.slice(0, 8)} />
         <GovernanceTile label="Edicao" value={isAdmin ? 'Liberada' : 'Bloqueada'} />
       </div>
@@ -184,14 +227,123 @@ export function UnitSettingsPanel({
         </div>
       </div>
 
-      <div className="rounded-[28px] border border-dashed border-slate-200 bg-white p-5 dark:border-border dark:bg-card">
-        <div className="mb-2 flex items-center gap-3">
-          <ShieldCheck className="h-5 w-5 text-indigo-500" />
-          <p className="text-xs font-black uppercase tracking-widest text-slate-400 dark:text-muted-foreground">Proximas configuracoes</p>
+      <div className="rounded-[28px] border border-slate-100 bg-slate-50/70 p-5 dark:border-border dark:bg-muted/40">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {pushEndpoint ? (
+              <Bell className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <BellOff className="h-5 w-5 text-slate-400 dark:text-muted-foreground" />
+            )}
+            <div>
+              <p className="text-xs font-black uppercase tracking-widest text-slate-400 dark:text-muted-foreground">
+                Notificações no Celular (Push)
+              </p>
+              <p className="text-xs font-medium text-slate-500 dark:text-muted-foreground">
+                {pushEndpoint ? 'Ativo neste dispositivo' : 'Desativado neste dispositivo'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {pushEndpoint && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isTestingPush}
+                onClick={async () => {
+                  setIsTestingPush(true);
+                  try {
+                    const res = await sendTestPushAlert(unidadeId, unidadeNome);
+                    toast.success(res.sent > 0 ? 'Notificação de teste enviada!' : 'Nenhuma inscrição ativa encontrada.');
+                  } catch {
+                    toast.error('Falha ao enviar notificação de teste.');
+                  } finally {
+                    setIsTestingPush(false);
+                  }
+                }}
+                className="h-10 gap-2 rounded-xl text-xs font-black"
+              >
+                {isTestingPush ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                Testar alerta
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant={pushEndpoint ? 'outline' : 'default'}
+              disabled={!pushSupported || isPushBusy || !userId}
+              onClick={async () => {
+                if (!userId) return;
+                setIsPushBusy(true);
+                try {
+                  if (pushEndpoint) {
+                    const removed = await unsubscribeBrowserFromWebPush();
+                    if (removed) await deactivatePushSubscription(userId, removed);
+                    setPushEndpoint(null);
+                    toast.success('Notificações Push desativadas neste dispositivo.');
+                  } else {
+                    const vapidKey = import.meta.env.VITE_VAPID_PUBLIC_KEY?.trim();
+                    if (!vapidKey) {
+                      toast.error('Chave VAPID pública não configurada no ambiente.');
+                      return;
+                    }
+                    const sub = await subscribeBrowserToWebPush(vapidKey);
+                    await savePushSubscription(unidadeId, userId, sub);
+                    setPushEndpoint(sub.endpoint);
+                    toast.success('Notificações Push ativadas!');
+                  }
+                } catch (err) {
+                  toast.error(err instanceof Error ? err.message : 'Não foi possível atualizar o Push.');
+                } finally {
+                  setIsPushBusy(false);
+                }
+              }}
+              className="h-10 rounded-xl text-xs font-black"
+            >
+              {isPushBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : pushEndpoint ? 'Desativar' : 'Ativar no dispositivo'}
+            </Button>
+          </div>
         </div>
-        <p className="text-sm font-medium leading-relaxed text-slate-500 dark:text-muted-foreground">
-          Permissoes por papel, locais padrao, preferencias de convite e politicas da unidade ficam reservadas para evolucoes futuras.
-        </p>
+
+        {!pushSupported && (
+          <p className="mb-3 text-xs font-medium text-amber-700 dark:text-amber-300">
+            Este navegador não suporta Push. No iPhone, adicione o app à Tela de Início primeiro.
+          </p>
+        )}
+
+        <div className="grid gap-2 sm:grid-cols-3">
+          {(
+            [
+              { key: 'alertar_validade', label: 'Alertas de validade' },
+              { key: 'alertar_estoque_baixo', label: 'Estoque baixo / compras' },
+              ...(isAdmin ? [{ key: 'alertar_convites', label: 'Novos convites' }] : []),
+            ] as Array<{ key: keyof NotificationPreferences; label: string }>
+          ).map((item) => (
+            <label
+              key={item.key}
+              className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-slate-100 bg-white px-3.5 py-3 text-xs font-bold text-slate-700 dark:border-border dark:bg-card dark:text-foreground"
+            >
+              <input
+                type="checkbox"
+                checked={prefs[item.key]}
+                disabled={!userId}
+                onChange={async (e) => {
+                  if (!userId) return;
+                  const next = { ...prefs, [item.key]: e.target.checked };
+                  setPrefs(next);
+                  try {
+                    await saveNotificationPreferences(unidadeId, userId, next);
+                  } catch {
+                    setPrefs(prefs);
+                    toast.error('Erro ao salvar preferência.');
+                  }
+                }}
+                className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+              />
+              <span>{item.label}</span>
+            </label>
+          ))}
+        </div>
       </div>
     </div>
   );

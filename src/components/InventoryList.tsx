@@ -26,6 +26,7 @@ interface InventoryListProps {
   isInventoryLoading: boolean;
   hasLoadedInventory?: boolean;
   isConsumoMode: boolean;
+  canModify?: boolean;
   editingItemId: string | null;
   editingItemData: EditableInventoryItem | null;
   savingItemId: string | null;
@@ -57,6 +58,7 @@ export function InventoryList({
   isInventoryLoading,
   hasLoadedInventory = true,
   isConsumoMode,
+  canModify = true,
   editingItemId,
   editingItemData,
   savingItemId,
@@ -260,6 +262,7 @@ export function InventoryList({
                       item={item}
                       isEditing={editingItemId === item.id}
                       isConsumoMode={isConsumoMode}
+                      canModify={canModify}
                       editingItemData={editingItemData}
                       isSaving={savingItemId === item.id}
                       isAnyItemSaving={Boolean(savingItemId)}

@@ -1,10 +1,12 @@
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { AlertTriangle, Archive, Check, CheckCircle2, MapPin, PackageSearch, Plus, ShoppingCart, X } from 'lucide-react';
+import { AlertTriangle, Archive, Check, CheckCircle2, Copy, MapPin, MessageCircle, PackageSearch, Plus, ShoppingCart, X } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatarTexto } from '@/src/lib/utils';
+import { buildShoppingListWhatsAppText, buildWhatsAppShareUrl } from '../lib/whatsappShare';
 import type { CompleteManualShoppingItemForm, ManualShoppingItem, ShoppingListItem, ZeroStockLocation } from '../types/domain';
 
 interface ShoppingListProps {
@@ -14,6 +16,8 @@ interface ShoppingListProps {
   isLoading: boolean;
   isSavingManualItem: boolean;
   isCompletingManualItemId: string | null;
+  canManageManual?: boolean;
+  unitName?: string;
   onRefresh: () => void;
   onAddManualItem: (nome: string, quantidade: number, observacao: string) => Promise<void>;
   onCancelManualItem: (id: string) => void;
@@ -29,6 +33,8 @@ export function ShoppingList({
   isLoading,
   isSavingManualItem,
   isCompletingManualItemId,
+  canManageManual = true,
+  unitName,
   onRefresh,
   onAddManualItem,
   onCancelManualItem,
@@ -62,10 +68,50 @@ export function ShoppingList({
           <p className="text-xs font-black uppercase tracking-[0.2em] text-slate-400 dark:text-muted-foreground">Reposicao</p>
           <h2 className="mt-1 text-3xl font-black tracking-tight text-slate-900 dark:text-foreground">Lista de Compras</h2>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <div className="rounded-2xl border border-slate-100 bg-white px-4 py-3 text-sm font-black text-slate-500 shadow-sm dark:border-border dark:bg-card dark:text-muted-foreground">
             {items.length + manualItems.length} itens na compra
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={items.length + manualItems.length === 0}
+            onClick={async () => {
+              const text = buildShoppingListWhatsAppText({
+                unitName,
+                missingItems,
+                lowItems: lowStockItems,
+                manualItems,
+              });
+              try {
+                await navigator.clipboard.writeText(text);
+                toast.success('Lista copiada!');
+              } catch {
+                toast.error('Não foi possível copiar a lista.');
+              }
+            }}
+            className="h-12 rounded-2xl font-black"
+          >
+            <Copy className="mr-2 h-4 w-4" />
+            Copiar
+          </Button>
+          <Button
+            type="button"
+            disabled={items.length + manualItems.length === 0}
+            onClick={() => {
+              const text = buildShoppingListWhatsAppText({
+                unitName,
+                missingItems,
+                lowItems: lowStockItems,
+                manualItems,
+              });
+              window.open(buildWhatsAppShareUrl(text), '_blank', 'noopener,noreferrer');
+            }}
+            className="h-12 rounded-2xl bg-emerald-600 font-black text-white hover:bg-emerald-700 dark:bg-emerald-600 dark:hover:bg-emerald-500"
+          >
+            <MessageCircle className="mr-2 h-4 w-4" />
+            WhatsApp
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -80,21 +126,23 @@ export function ShoppingList({
       </div>
 
       <div className="space-y-6">
-        <ManualShoppingSection
-          items={manualItems}
-          isSaving={isSavingManualItem}
-          manualName={manualName}
-          manualQuantity={manualQuantity}
-          manualNote={manualNote}
-          setManualName={setManualName}
-          setManualQuantity={setManualQuantity}
-          setManualNote={setManualNote}
-          onSubmit={handleSubmitManualItem}
-          onCancelItem={onCancelManualItem}
-          onCompleteItem={onCompleteManualItem}
-          onPrepareItem={onPrepareManualItem}
-          isCompletingItemId={isCompletingManualItemId}
-        />
+        {canManageManual && (
+          <ManualShoppingSection
+            items={manualItems}
+            isSaving={isSavingManualItem}
+            manualName={manualName}
+            manualQuantity={manualQuantity}
+            manualNote={manualNote}
+            setManualName={setManualName}
+            setManualQuantity={setManualQuantity}
+            setManualNote={setManualNote}
+            onSubmit={handleSubmitManualItem}
+            onCancelItem={onCancelManualItem}
+            onCompleteItem={onCompleteManualItem}
+            onPrepareItem={onPrepareManualItem}
+            isCompletingItemId={isCompletingManualItemId}
+          />
+        )}
 
         {!hasAutomaticAlerts ? (
           <div className="rounded-[32px] border border-dashed border-slate-200 bg-white p-12 text-center dark:border-border dark:bg-card">

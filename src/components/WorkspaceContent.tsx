@@ -6,6 +6,7 @@ import { EntrySection, type SnapshotLocationSuggestions } from './EntrySection';
 import { InventoryList } from './InventoryList';
 import { PendingApprovalState, UnitSelectionPrompt } from './AppStatusStates';
 import { ShoppingList } from './ShoppingList';
+import { UnitCommunicationBar } from './UnitCommunicationBar';
 import { isConsumivel, formatarTexto } from '../lib/utils';
 import type { AppTab } from './MainHeader';
 import type { useDashboardMetrics } from '../hooks/useDashboardMetrics';
@@ -151,6 +152,25 @@ export function WorkspaceContent({
 
   return (
     <div className="transition-all duration-500 opacity-100 scale-100">
+      {activeTab !== 'saas-admin' && (
+        <UnitCommunicationBar
+          unitName={unidadeAtiva.nome}
+          inventory={inventory.fullInventory}
+          history={extraction.history as HistoryItem[]}
+          shoppingCount={shopping.shoppingItems.length + shopping.manualShoppingItems.length}
+          pendingTriageCount={triage.pendingItems.length}
+          onGoToShopping={() => {
+            setActiveTab('compras');
+            setIsConsumoMode(false);
+          }}
+          onGoToExpiring={(filter) => {
+            inventory.setExpiryFilter(filter);
+            setActiveTab('inventário');
+            setIsConsumoMode(false);
+          }}
+          onOpenTriage={onOpenTriageModal}
+        />
+      )}
       <AnimatePresence mode="wait">
         {activeTab === 'entrada' && (
           <EntrySection
@@ -196,7 +216,8 @@ export function WorkspaceContent({
             inventory={inventory.fullInventory}
             isInventoryLoading={inventory.isInventoryLoading}
             hasLoadedInventory={inventory.hasLoadedInventory}
-            isConsumoMode={isConsumoMode}
+            isConsumoMode={unidadeAtiva.papel === 'admin' && isConsumoMode}
+            canModify={unidadeAtiva.papel === 'admin'}
             searchTerm={inventory.searchTerm}
             setSearchTerm={inventory.setSearchTerm}
             categoryFilter={inventory.categoryFilter}
@@ -236,6 +257,8 @@ export function WorkspaceContent({
             isLoading={shopping.isShoppingListLoading}
             isSavingManualItem={shopping.isSavingManualItem}
             isCompletingManualItemId={shopping.isCompletingManualItemId}
+            canManageManual={unidadeAtiva.papel === 'admin'}
+            unitName={unidadeAtiva.nome}
             onRefresh={shopping.carregarListaDeCompras}
             onAddManualItem={shopping.adicionarItemManual}
             onCancelManualItem={shopping.cancelarItemManual}

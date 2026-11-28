@@ -11,6 +11,7 @@ interface InventoryCardProps {
   item: InventoryItem;
   isEditing: boolean;
   isConsumoMode: boolean;
+  canModify?: boolean;
   editingItemData: EditableInventoryItem | null;
   isSaving: boolean;
   isAnyItemSaving: boolean;
@@ -26,6 +27,7 @@ export function InventoryCard({
   item,
   isEditing,
   isConsumoMode,
+  canModify = true,
   editingItemData,
   isSaving,
   isAnyItemSaving,
@@ -61,7 +63,7 @@ export function InventoryCard({
       className={`group relative bg-white p-6 rounded-[28px] shadow-sm hover:shadow-xl hover:shadow-slate-200/50 border transition-all cursor-default dark:hover:shadow-black/30 ${isSaving ? 'pointer-events-auto' : ''} ${cardStyle}`}
     >
       {/* Ações (Edit/Delete) - visíveis sempre no mobile, e no hover em telas maiores */}
-      {!isEditing && !isConsumoMode && (
+      {canModify && !isEditing && !isConsumoMode && (
         <div className="absolute top-4 right-4 flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity z-10">
           <button 
             onClick={() => onEdit(item)}

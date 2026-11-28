@@ -252,3 +252,9 @@
 - Lote 4: cota de IA atomica (consumir_cota_ia), Edge Function tipada com CORS restrito, sanitizacao de prompt e clamp de resposta, headers de seguranca em vercel.json. Migration e funcao publicadas.
 - Lote 5: get_saas_admin_snapshot(p_limite=500) com limites; fetchShoppingSuggestions paginado (1000/pagina); GuestView filtra deletados, limita a 500, aviso de truncamento e cores compativeis com modo escuro. Migration 20261127183000 aplicada.
 - Pendente: aprovacao para remover arquivos legados (CriarSQL.sql, sql/, zip/).
+
+- Papel intermediario 'morador' (Apenas Adicionar): migration 20261127193000_role_morador.sql (membros_unidades_papel_check, INSERT/upsert_inventario/consumir_cota_ia para admin e morador, RPC alterar_papel_membro), UI atualizada (AdminPanel seletor Convidado/Morador, InventoryCard/MainHeader/ShoppingList/UnitSettingsPanel).
+
+- Issue #47: app mais comunicativo com compartilhamento da Lista de Compras via WhatsApp/Copiar (whatsappShare.ts + ShoppingList.tsx) e UnitCommunicationBar (banner resumo inteligente + feed expansivel de atividades recentes).
+
+- Issue #48 (Fase A): Web Push PWA (manifest.webmanifest, sw.js, webPush.ts, notificationRepository.ts, UnitSettingsPanel), tabelas preferencias_notificacao e push_subscriptions com RLS, Edge Function send-push-alerts e secrets VAPID.

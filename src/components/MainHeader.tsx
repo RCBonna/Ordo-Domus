@@ -253,16 +253,18 @@ export function MainHeader({
             >
               <ClipboardList className="w-4 h-4" /> FALTAS
             </button>
-            <button 
-              onClick={() => {
-                setActiveTab('inventário');
-                setIsConsumoMode(true);
-              }}
-              title="Registrar saída e consumo de itens"
-              className={`flex items-center gap-2 px-4 sm:px-6 py-2.5 rounded-2xl text-xs sm:text-sm font-black transition-all whitespace-nowrap ${activeTab === 'inventário' && isConsumoMode ? 'bg-white text-primary shadow-sm dark:bg-card' : 'text-slate-400 hover:text-slate-600 dark:text-muted-foreground dark:hover:text-foreground'}`}
-            >
-              <ShoppingCart className="w-4 h-4" /> CONSUMO
-            </button>
+            {unidadeAtiva?.papel === 'admin' && (
+              <button 
+                onClick={() => {
+                  setActiveTab('inventário');
+                  setIsConsumoMode(true);
+                }}
+                title="Registrar saída e consumo de itens"
+                className={`flex items-center gap-2 px-4 sm:px-6 py-2.5 rounded-2xl text-xs sm:text-sm font-black transition-all whitespace-nowrap ${activeTab === 'inventário' && isConsumoMode ? 'bg-white text-primary shadow-sm dark:bg-card' : 'text-slate-400 hover:text-slate-600 dark:text-muted-foreground dark:hover:text-foreground'}`}
+              >
+                <ShoppingCart className="w-4 h-4" /> CONSUMO
+              </button>
+            )}
             <button 
               onClick={() => {
                 setActiveTab('dashboard');
