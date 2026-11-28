@@ -308,12 +308,30 @@ export function EntrySection({
                   <div className="space-y-1">
                     <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest dark:text-muted-foreground">Quantidade</p>
                     {isPendingConfirmation ? (
-                      <Input 
-                        type="number"
-                        value={currentResult.quantidade || ''} 
-                        onChange={e => setCurrentResult({...currentResult, quantidade: Number(e.target.value) || 0})}
-                        className="font-bold text-slate-900 text-lg h-9 px-2 dark:text-foreground"
-                      />
+                      <div className="space-y-2">
+                        <Input 
+                          type="number"
+                          value={currentResult.quantidade || ''} 
+                          onChange={e => setCurrentResult({...currentResult, quantidade: Number(e.target.value) || 0})}
+                          className="font-bold text-slate-900 text-lg h-9 px-2 dark:text-foreground"
+                        />
+                        <div className="flex flex-wrap gap-1.5">
+                          {[1, 2, 3, 6, 12].map((qty) => (
+                            <button
+                              key={qty}
+                              type="button"
+                              onClick={() => setCurrentResult({ ...currentResult, quantidade: qty })}
+                              className={`rounded-lg px-2 py-0.5 text-[11px] font-black transition-colors ${
+                                currentResult.quantidade === qty
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-white text-slate-500 hover:bg-slate-100 dark:bg-card dark:text-muted-foreground'
+                              }`}
+                            >
+                              {qty}x
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     ) : (
                       <p className="font-bold text-slate-900 text-lg px-2 py-1 dark:text-foreground">{currentResult.quantidade}</p>
                     )}
@@ -324,25 +342,65 @@ export function EntrySection({
                       <div className="flex-1 w-full">
                         <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mb-1 dark:text-muted-foreground">Localização</p>
                         {isPendingConfirmation ? (
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2 w-full">
-                            <Input 
-                              placeholder="Cômodo"
-                              value={currentResult.comodo || ''} 
-                              onChange={e => setCurrentResult({...currentResult, comodo: e.target.value})}
-                              className="h-8 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
-                            />
-                            <Input 
-                              placeholder="Armário"
-                              value={currentResult.armario || ''} 
-                              onChange={e => setCurrentResult({...currentResult, armario: e.target.value})}
-                              className="h-8 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
-                            />
-                            <Input 
-                              placeholder="Caixa"
-                              value={currentResult.caixa || ''} 
-                              onChange={e => setCurrentResult({...currentResult, caixa: e.target.value})}
-                              className="h-8 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
-                            />
+                          <div className="space-y-2 mt-2 w-full">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full">
+                              <Input 
+                                placeholder="Cômodo"
+                                value={currentResult.comodo || ''} 
+                                onChange={e => setCurrentResult({...currentResult, comodo: e.target.value})}
+                                className="h-8 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
+                              />
+                              <Input 
+                                placeholder="Armário"
+                                value={currentResult.armario || ''} 
+                                onChange={e => setCurrentResult({...currentResult, armario: e.target.value})}
+                                className="h-8 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
+                              />
+                              <Input 
+                                placeholder="Caixa"
+                                value={currentResult.caixa || ''} 
+                                onChange={e => setCurrentResult({...currentResult, caixa: e.target.value})}
+                                className="h-8 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
+                              />
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {(snapshotLocationSuggestions.rooms.length > 0
+                                ? snapshotLocationSuggestions.rooms.slice(0, 5)
+                                : ['Cozinha', 'Despensa', 'Geladeira']
+                              ).map((comodoOption) => (
+                                <button
+                                  key={comodoOption}
+                                  type="button"
+                                  onClick={() => setCurrentResult({ ...currentResult, comodo: comodoOption })}
+                                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                                    currentResult.comodo === comodoOption
+                                      ? 'bg-primary text-primary-foreground'
+                                      : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-card dark:text-muted-foreground'
+                                  }`}
+                                >
+                                  {comodoOption}
+                                </button>
+                              ))}
+                              {[
+                                { label: '+1m', months: 1 },
+                                { label: '+3m', months: 3 },
+                                { label: '+6m', months: 6 },
+                              ].map((preset) => {
+                                const d = new Date();
+                                d.setMonth(d.getMonth() + preset.months);
+                                const val = `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+                                return (
+                                  <button
+                                    key={preset.label}
+                                    type="button"
+                                    onClick={() => setCurrentResult({ ...currentResult, validade: val })}
+                                    className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300"
+                                  >
+                                    Val. {preset.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
                           </div>
                         ) : (
                           <p className="text-sm font-bold text-slate-700 dark:text-foreground">

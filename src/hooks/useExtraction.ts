@@ -336,8 +336,9 @@ export function useExtraction(unidadeId: string | undefined, ensureAiConsent?: E
     setError(null);
   };
 
-  const handleExtract = async () => {
-    if (!input.trim() || !unidadeId) return;
+  const handleExtract = async (overrideInput?: string | unknown) => {
+    const textToExtract = typeof overrideInput === 'string' ? overrideInput : input;
+    if (!textToExtract.trim() || !unidadeId) return;
     const consentAccepted = await ensureAiConsent?.('text') ?? true;
     if (!consentAccepted) {
       setError('Para usar texto com IA, aceite o consentimento de envio.');
@@ -350,7 +351,7 @@ export function useExtraction(unidadeId: string | undefined, ensureAiConsent?: E
     setMergeStatus(null);
     setIsPendingConfirmation(false);
     try {
-      const dataRaw = await extractInventoryData(input, unidadeId);
+      const dataRaw = await extractInventoryData(textToExtract, unidadeId);
       await processExtractionResult(dataRaw);
       // Removed setInput('') from here because processExtractionResult now handles it.
     } catch (err: unknown) {

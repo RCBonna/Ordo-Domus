@@ -266,3 +266,5 @@
 - Issues #51 (Prioridade 3 registrada) e #52 (Prioridade 2 - Modo Mercado): checklist offline no localStorage por unidade (marketChecklist.ts + testes), barra de progresso do carrinho, stepper de quantidade e entrada em lote no estoque via ShoppingList.tsx.
 
 - Tema padrao alterado para 'system' (useThemePreference.ts) para detectar automaticamente a cor do sistema operacional ja na tela de login.
+
+- Issue #53: Assistente de Voz Global (voiceAssistant.ts + testes, VoiceAssistantBar.tsx com Wake Word configuravel e resposta falada), MobileBottomNav.tsx, configuracao em UnitSettingsPanel.tsx e chips sem teclado em EntrySection.tsx.

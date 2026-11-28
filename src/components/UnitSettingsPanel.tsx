@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bell, BellOff, Building2, ExternalLink, Loader2, Monitor, Moon, Save, Send, Settings, Sun, Unlink } from 'lucide-react';
+import { Bell, BellOff, Building2, ExternalLink, Loader2, Mic, Monitor, Moon, Save, Send, Settings, Sun, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '../lib/supabaseClient';
 import { logger } from '../lib/logger';
+import { loadVoiceSettings, saveVoiceSettings, type VoiceAssistantSettings } from '../lib/voiceAssistant';
 import {
   getActiveBrowserPushEndpoint,
   isWebPushSupported,
@@ -89,6 +90,8 @@ export function UnitSettingsPanel({
     vinculadoEm: null,
   });
   const [isTelegramBusy, setIsTelegramBusy] = useState(false);
+  const [voiceSettings, setVoiceSettings] = useState<VoiceAssistantSettings>(() => loadVoiceSettings(null));
+  const [userEmailKey, setUserEmailKey] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -99,7 +102,10 @@ export function UnitSettingsPanel({
       ]);
       if (!active) return;
       const uid = data.user?.id ?? null;
+      const emailKey = data.user?.email ?? uid;
       setUserId(uid);
+      setUserEmailKey(emailKey);
+      setVoiceSettings(loadVoiceSettings(emailKey));
       setPushEndpoint(endpoint);
       if (uid) {
         const [loaded, tg] = await Promise.all([
@@ -450,6 +456,45 @@ export function UnitSettingsPanel({
           )}
         </div>
       )}
+
+      <div className="rounded-[28px] border border-slate-100 bg-slate-50/70 p-5 dark:border-border dark:bg-muted/40">
+        <div className="mb-4 flex items-center gap-3">
+          <Mic className="h-5 w-5 text-primary" />
+          <div>
+            <p className="text-xs font-black uppercase tracking-widest text-slate-400 dark:text-muted-foreground">
+              Assistente de Voz (Wake Word)
+            </p>
+            <p className="text-xs font-medium text-slate-500 dark:text-muted-foreground">
+              Palavra de ativação para o Modo Mãos Livres (ex.: OrdoDomus, Jarvis, Judite)
+            </p>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+          <Input
+            value={voiceSettings.assistantName}
+            onChange={(e) => {
+              const next = { ...voiceSettings, assistantName: e.target.value };
+              setVoiceSettings(next);
+              saveVoiceSettings(userEmailKey, next);
+            }}
+            placeholder="Ex: OrdoDomus, Jarvis, Judite"
+            className="h-11 rounded-2xl border-slate-200 bg-white font-bold dark:border-border dark:bg-card"
+          />
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-slate-100 bg-white px-4 py-3 text-xs font-bold text-slate-700 dark:border-border dark:bg-card dark:text-foreground">
+            <input
+              type="checkbox"
+              checked={voiceSettings.speakResponses}
+              onChange={(e) => {
+                const next = { ...voiceSettings, speakResponses: e.target.checked };
+                setVoiceSettings(next);
+                saveVoiceSettings(userEmailKey, next);
+              }}
+              className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+            />
+            <span>Responder em voz alta</span>
+          </label>
+        </div>
+      </div>
     </div>
   );
 }

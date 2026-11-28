@@ -8,6 +8,8 @@ import { AiConsentModal } from './components/AiConsentModal';
 // Components
 import { MainHeader, type AppTab } from './components/MainHeader';
 import { ConfirmModal } from './components/ConfirmModal';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { VoiceAssistantBar } from './components/VoiceAssistantBar';
 
 // Hooks
 import { useAuth } from './hooks/useAuth';
@@ -214,7 +216,7 @@ export default function OrdoDomus() {
         isSystemAdmin={isSystemAdmin}
       />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-8 py-8">
+      <main className="max-w-7xl mx-auto px-4 sm:px-8 py-8 pb-24 md:pb-12">
         {!currentUserEmail && !isAuthLoading && <AuthOverlay />}
         {isAuthLoading && <AuthLoadingState />}
 
@@ -348,6 +350,41 @@ export default function OrdoDomus() {
         onAccept={acceptAiConsent}
         onDecline={declineAiConsent}
       />
+
+      {currentUserEmail && unidadeAtiva && unidadeAtiva.status === 'aprovado' && unidadeAtiva.papel !== 'convidado' && (
+        <>
+          <VoiceAssistantBar
+            userEmail={currentUserEmail}
+            isAdmin={unidadeAtiva.papel === 'admin'}
+            inventory={fullInventory}
+            onNavigate={(tab, consumoMode, search) => {
+              setActiveTab(tab);
+              setIsConsumoMode(consumoMode);
+              if (search !== undefined) setSearchTerm(search);
+            }}
+            onTriggerEntryFromVoice={(text) => {
+              setActiveTab('entrada');
+              setIsConsumoMode(false);
+              setInput(text);
+              void handleExtract(text);
+            }}
+            onConfirmConsume={async (item, qty) => {
+              for (let i = 0; i < Math.min(Math.max(1, qty), 20); i += 1) {
+                await handleConsumeItem(item);
+              }
+            }}
+          />
+          <MobileBottomNav
+            activeTab={activeTab}
+            isConsumoMode={isConsumoMode}
+            isAdmin={unidadeAtiva.papel === 'admin'}
+            onSelectTab={(tab, consumoMode) => {
+              setActiveTab(tab);
+              setIsConsumoMode(consumoMode);
+            }}
+          />
+        </>
+      )}
 
       <Toaster position="bottom-right" richColors />
     </div>
