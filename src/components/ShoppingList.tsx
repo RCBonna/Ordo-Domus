@@ -1,12 +1,13 @@
 import { motion } from 'motion/react';
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { AlertTriangle, Archive, Check, CheckCircle2, Copy, MapPin, MessageCircle, PackageSearch, Plus, ShoppingCart, X } from 'lucide-react';
+import { AlertTriangle, Archive, Check, CheckCircle2, Copy, Mail, MapPin, MessageCircle, PackageSearch, Plus, Send, ShoppingCart, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { formatarTexto } from '@/src/lib/utils';
 import { buildShoppingListWhatsAppText, buildWhatsAppShareUrl } from '../lib/whatsappShare';
+import { sendEmailDigest, sendTelegramAlert } from '../repositories/notificationRepository';
 import type { CompleteManualShoppingItemForm, ManualShoppingItem, ShoppingListItem, ZeroStockLocation } from '../types/domain';
 
 interface ShoppingListProps {
@@ -17,6 +18,7 @@ interface ShoppingListProps {
   isSavingManualItem: boolean;
   isCompletingManualItemId: string | null;
   canManageManual?: boolean;
+  unidadeId?: string;
   unitName?: string;
   onRefresh: () => void;
   onAddManualItem: (nome: string, quantidade: number, observacao: string) => Promise<void>;
@@ -34,6 +36,7 @@ export function ShoppingList({
   isSavingManualItem,
   isCompletingManualItemId,
   canManageManual = true,
+  unidadeId,
   unitName,
   onRefresh,
   onAddManualItem,
@@ -112,6 +115,60 @@ export function ShoppingList({
             <MessageCircle className="mr-2 h-4 w-4" />
             WhatsApp
           </Button>
+          {canManageManual && unidadeId && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={items.length + manualItems.length === 0}
+                onClick={async () => {
+                  const text = buildShoppingListWhatsAppText({
+                    unitName,
+                    missingItems,
+                    lowItems: lowStockItems,
+                    manualItems,
+                  });
+                  try {
+                    const res = await sendTelegramAlert(unidadeId, text);
+                    toast.success(`Lista enviada para o grupo "${res.chatTitulo}" no Telegram!`);
+                  } catch {
+                    toast.error('Configure e vincule o grupo do Telegram em Configurações antes de enviar.');
+                  }
+                }}
+                className="h-12 rounded-2xl font-black"
+              >
+                <Send className="mr-2 h-4 w-4" />
+                Telegram
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={items.length + manualItems.length === 0}
+                onClick={async () => {
+                  const text = buildShoppingListWhatsAppText({
+                    unitName,
+                    missingItems,
+                    lowItems: lowStockItems,
+                    manualItems,
+                  });
+                  try {
+                    const res = await sendEmailDigest(
+                      unidadeId,
+                      `Lista de Compras — ${unitName || 'Ordo Domus'}`,
+                      text,
+                    );
+                    toast.success(`Resumo enviado por e-mail para ${res.sent} membro(s)!`);
+                  } catch {
+                    toast.error('E-mail via Resend ainda não configurado ou sem destinatários.');
+                  }
+                }}
+                className="h-12 rounded-2xl font-black"
+              >
+                <Mail className="mr-2 h-4 w-4" />
+                E-mail
+              </Button>
+            </>
+          )}
           <Button
             type="button"
             variant="outline"

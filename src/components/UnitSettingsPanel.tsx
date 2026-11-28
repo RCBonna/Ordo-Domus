@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Bell, BellOff, Building2, Loader2, Monitor, Moon, Save, Send, Settings, Sun } from 'lucide-react';
+import { Bell, BellOff, Building2, ExternalLink, Loader2, Monitor, Moon, Save, Send, Settings, Sun, Unlink } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,10 +17,14 @@ import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   deactivatePushSubscription,
   fetchNotificationPreferences,
+  fetchTelegramChannel,
+  generateTelegramLinkCode,
   saveNotificationPreferences,
   savePushSubscription,
   sendTestPushAlert,
+  unlinkTelegramChannel,
   type NotificationPreferences,
+  type TelegramChannelInfo,
 } from '../repositories/notificationRepository';
 import type { ResolvedTheme, ThemePreference } from '../hooks/useThemePreference';
 
@@ -78,6 +82,13 @@ export function UnitSettingsPanel({
   const [isTestingPush, setIsTestingPush] = useState(false);
   const [prefs, setPrefs] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES);
   const [userId, setUserId] = useState<string | null>(null);
+  const [telegramChannel, setTelegramChannel] = useState<TelegramChannelInfo>({
+    chatId: null,
+    chatTitulo: null,
+    codigoVinculo: null,
+    vinculadoEm: null,
+  });
+  const [isTelegramBusy, setIsTelegramBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -91,12 +102,18 @@ export function UnitSettingsPanel({
       setUserId(uid);
       setPushEndpoint(endpoint);
       if (uid) {
-        const loaded = await fetchNotificationPreferences(unidadeId, uid);
-        if (active) setPrefs(loaded);
+        const [loaded, tg] = await Promise.all([
+          fetchNotificationPreferences(unidadeId, uid),
+          papel === 'admin' ? fetchTelegramChannel(unidadeId) : Promise.resolve(null),
+        ]);
+        if (active) {
+          setPrefs(loaded);
+          if (tg) setTelegramChannel(tg);
+        }
       }
     })();
     return () => { active = false; };
-  }, [unidadeId]);
+  }, [unidadeId, papel]);
   const isAdmin = papel === 'admin';
   const normalizedName = name.trim();
   const hasChanges = normalizedName !== unidadeNome.trim();
@@ -317,6 +334,8 @@ export function UnitSettingsPanel({
               { key: 'alertar_validade', label: 'Alertas de validade' },
               { key: 'alertar_estoque_baixo', label: 'Estoque baixo / compras' },
               ...(isAdmin ? [{ key: 'alertar_convites', label: 'Novos convites' }] : []),
+              { key: 'canal_email', label: 'Receber por E-mail' },
+              { key: 'canal_telegram', label: 'Receber no Telegram' },
             ] as Array<{ key: keyof NotificationPreferences; label: string }>
           ).map((item) => (
             <label
@@ -345,6 +364,92 @@ export function UnitSettingsPanel({
           ))}
         </div>
       </div>
+
+      {isAdmin && (
+        <div className="rounded-[28px] border border-slate-100 bg-slate-50/70 p-5 dark:border-border dark:bg-muted/40">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-black uppercase tracking-widest text-slate-400 dark:text-muted-foreground">
+                Grupo da Família (Telegram)
+              </p>
+              <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-muted-foreground">
+                {telegramChannel.chatId
+                  ? `Vinculado a: ${telegramChannel.chatTitulo || 'Grupo da Família'}`
+                  : 'Nenhum grupo vinculado ainda.'}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {telegramChannel.chatId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isTelegramBusy}
+                  onClick={async () => {
+                    setIsTelegramBusy(true);
+                    try {
+                      await unlinkTelegramChannel(unidadeId);
+                      setTelegramChannel({ chatId: null, chatTitulo: null, codigoVinculo: null, vinculadoEm: null });
+                      toast.success('Grupo do Telegram desvinculado.');
+                    } catch {
+                      toast.error('Erro ao desvincular grupo.');
+                    } finally {
+                      setIsTelegramBusy(false);
+                    }
+                  }}
+                  className="h-10 gap-2 rounded-xl text-xs font-black"
+                >
+                  <Unlink className="h-3.5 w-3.5" />
+                  Desvincular
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant={telegramChannel.chatId ? 'outline' : 'default'}
+                disabled={isTelegramBusy}
+                onClick={async () => {
+                  setIsTelegramBusy(true);
+                  try {
+                    const code = await generateTelegramLinkCode(unidadeId);
+                    setTelegramChannel((prev) => ({ ...prev, codigoVinculo: code }));
+                    toast.success('Código de vínculo gerado!');
+                  } catch {
+                    toast.error('Erro ao gerar código de vínculo.');
+                  } finally {
+                    setIsTelegramBusy(false);
+                  }
+                }}
+                className="h-10 gap-2 rounded-xl text-xs font-black"
+              >
+                {isTelegramBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                {telegramChannel.chatId ? 'Re-vincular grupo' : 'Gerar código de vínculo'}
+              </Button>
+            </div>
+          </div>
+
+          {telegramChannel.codigoVinculo && (
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-4 text-xs dark:border-border dark:bg-card">
+              <p className="font-bold text-slate-700 dark:text-foreground">
+                Código de vínculo: <span className="font-mono text-primary">{telegramChannel.codigoVinculo}</span>
+              </p>
+              <p className="mt-1 text-slate-500 dark:text-muted-foreground">
+                Adicione o bot no grupo da família e envie <code className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-muted">/start {telegramChannel.codigoVinculo}</code>.
+              </p>
+              {import.meta.env.VITE_TELEGRAM_BOT_USERNAME?.trim() && (
+                <a
+                  href={`https://t.me/${import.meta.env.VITE_TELEGRAM_BOT_USERNAME.trim()}?startgroup=${encodeURIComponent(telegramChannel.codigoVinculo)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 inline-flex items-center gap-1.5 font-black text-primary hover:underline"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Abrir Telegram e escolher grupo
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

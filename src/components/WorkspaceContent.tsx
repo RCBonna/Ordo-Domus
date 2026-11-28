@@ -258,6 +258,7 @@ export function WorkspaceContent({
             isSavingManualItem={shopping.isSavingManualItem}
             isCompletingManualItemId={shopping.isCompletingManualItemId}
             canManageManual={unidadeAtiva.papel === 'admin'}
+            unidadeId={unidadeAtiva.id}
             unitName={unidadeAtiva.nome}
             onRefresh={shopping.carregarListaDeCompras}
             onAddManualItem={shopping.adicionarItemManual}

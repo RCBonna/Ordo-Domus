@@ -258,3 +258,5 @@
 - Issue #47: app mais comunicativo com compartilhamento da Lista de Compras via WhatsApp/Copiar (whatsappShare.ts + ShoppingList.tsx) e UnitCommunicationBar (banner resumo inteligente + feed expansivel de atividades recentes).
 
 - Issue #48 (Fase A): Web Push PWA (manifest.webmanifest, sw.js, webPush.ts, notificationRepository.ts, UnitSettingsPanel), tabelas preferencias_notificacao e push_subscriptions com RLS, Edge Function send-push-alerts e secrets VAPID.
+
+- Issue #49 (Fase B): canal Telegram (canais_telegram_unidade, gerar_codigo_vinculo_telegram, telegram-webhook, send-telegram-alert) e E-mail via Resend (send-email-digest), preferencias canal_email/canal_telegram, UI em UnitSettingsPanel e botoes na ShoppingList.
