@@ -381,25 +381,6 @@ export function EntrySection({
                                   {comodoOption}
                                 </button>
                               ))}
-                              {[
-                                { label: '+1m', months: 1 },
-                                { label: '+3m', months: 3 },
-                                { label: '+6m', months: 6 },
-                              ].map((preset) => {
-                                const d = new Date();
-                                d.setMonth(d.getMonth() + preset.months);
-                                const val = `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
-                                return (
-                                  <button
-                                    key={preset.label}
-                                    type="button"
-                                    onClick={() => setCurrentResult({ ...currentResult, validade: val })}
-                                    className="rounded-lg bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300"
-                                  >
-                                    Val. {preset.label}
-                                  </button>
-                                );
-                              })}
                             </div>
                           </div>
                         ) : (
@@ -409,6 +390,48 @@ export function EntrySection({
                         )}
                       </div>
                     </div>
+                  </div>
+                  <div className="col-span-2 p-4 bg-slate-50 rounded-2xl dark:bg-muted">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest leading-none mb-2 dark:text-muted-foreground">Validade</p>
+                    {isPendingConfirmation ? (
+                      <div className="space-y-2">
+                        <Input
+                          placeholder="Ex: 12/2026 ou 15/12/2026 (opcional)"
+                          value={currentResult.validade || ''}
+                          onChange={(e) => setCurrentResult({ ...currentResult, validade: e.target.value })}
+                          className="h-9 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
+                        />
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { label: '+1m', months: 1 },
+                            { label: '+3m', months: 3 },
+                            { label: '+6m', months: 6 },
+                          ].map((preset) => {
+                            const d = new Date();
+                            d.setMonth(d.getMonth() + preset.months);
+                            const val = `${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+                            return (
+                              <button
+                                key={preset.label}
+                                type="button"
+                                onClick={() => setCurrentResult({ ...currentResult, validade: val })}
+                                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                                  currentResult.validade === val
+                                    ? 'bg-amber-600 text-white'
+                                    : 'bg-amber-50 text-amber-800 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300'
+                                }`}
+                              >
+                                Val. {preset.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-sm font-bold text-slate-700 dark:text-foreground">
+                        {currentResult.validade || 'Não informada'}
+                      </p>
+                    )}
                   </div>
                 </div>
                 {mergeStatus && (

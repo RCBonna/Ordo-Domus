@@ -45,18 +45,36 @@ export interface ExtractedSnapshotItem {
 
 type ExtractionMode = 'text' | 'audio' | 'receipt' | 'snapshot';
 
+const EXTRACTION_TIMEOUT_MS = 30_000;
+
 async function invokeExtraction<T>(mode: ExtractionMode, payload: Record<string, unknown>): Promise<T> {
   addBreadcrumb('extract-inventory invoked', { mode });
+
+  let timeoutId: number | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = window.setTimeout(() => {
+      reject(new Error('Tempo limite excedido (30s) ao processar com a IA. Tente novamente.'));
+    }, EXTRACTION_TIMEOUT_MS);
+  });
 
   const { data, error } = await measureAsync(
     'extract-inventory',
     'edge.function',
-    async () => await supabase.functions.invoke('extract-inventory', {
-      body: {
-        mode,
-        ...payload,
-      },
-    }),
+    async () => {
+      try {
+        return await Promise.race([
+          supabase.functions.invoke('extract-inventory', {
+            body: {
+              mode,
+              ...payload,
+            },
+          }),
+          timeoutPromise,
+        ]);
+      } finally {
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+      }
+    },
     { mode },
   );
 

@@ -469,7 +469,7 @@ export function UnitSettingsPanel({
             </p>
           </div>
         </div>
-        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+        <div className="grid gap-3 sm:grid-cols-2 sm:items-center">
           <Input
             value={voiceSettings.assistantName}
             onChange={(e) => {
@@ -480,7 +480,20 @@ export function UnitSettingsPanel({
             placeholder="Ex: OrdoDomus, Jarvis, Judite"
             className="h-11 rounded-2xl border-slate-200 bg-white font-bold dark:border-border dark:bg-card"
           />
-          <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-slate-100 bg-white px-4 py-3 text-xs font-bold text-slate-700 dark:border-border dark:bg-card dark:text-foreground">
+          <select
+            aria-label="Voz da resposta"
+            value={voiceSettings.voiceGender}
+            onChange={(e) => {
+              const next = { ...voiceSettings, voiceGender: e.target.value as 'female' | 'male' };
+              setVoiceSettings(next);
+              saveVoiceSettings(userEmailKey, next);
+            }}
+            className="h-11 rounded-2xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-primary/20 dark:border-border dark:bg-card dark:text-foreground"
+          >
+            <option value="female">Voz Feminina</option>
+            <option value="male">Voz Masculina</option>
+          </select>
+          <label className="sm:col-span-2 flex cursor-pointer items-center gap-2.5 rounded-2xl border border-slate-100 bg-white px-4 py-3 text-xs font-bold text-slate-700 dark:border-border dark:bg-card dark:text-foreground">
             <input
               type="checkbox"
               checked={voiceSettings.speakResponses}
@@ -491,7 +504,7 @@ export function UnitSettingsPanel({
               }}
               className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
             />
-            <span>Responder em voz alta</span>
+            <span>Responder em voz alta (iniciando pelo seu nome)</span>
           </label>
         </div>
       </div>

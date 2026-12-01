@@ -10,6 +10,7 @@ import { MainHeader, type AppTab } from './components/MainHeader';
 import { ConfirmModal } from './components/ConfirmModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { VoiceAssistantBar } from './components/VoiceAssistantBar';
+import { UserProfileModal } from './components/UserProfileModal';
 
 // Hooks
 import { useAuth } from './hooks/useAuth';
@@ -32,6 +33,10 @@ export default function OrdoDomus() {
   // Auth state
   const {
     currentUserEmail,
+    currentUserName,
+    currentUserPhone,
+    setCurrentUserName,
+    setCurrentUserPhone,
     unidades,
     unidadeAtiva,
     setUnidadeAtiva,
@@ -47,6 +52,7 @@ export default function OrdoDomus() {
   const [activeTab, setActiveTab] = useState<AppTab>('entrada');
   const [isConsumoMode, setIsConsumoMode] = useState(false);
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isTriageModalOpen, setIsTriageModalOpen] = useState(false);
   const isDashboardTabActive = activeTab === 'dashboard';
   const isShoppingTabActive = activeTab === 'compras';
@@ -208,8 +214,10 @@ export default function OrdoDomus() {
         setActiveTab={setActiveTab}
         pendentesCount={pendentesCount}
         onOpenAdminModal={() => setIsAdminModalOpen(true)}
+        onOpenProfileModal={() => setIsProfileModalOpen(true)}
         onSignOut={handleLogout}
         currentUserEmail={currentUserEmail}
+        currentUserName={currentUserName}
         isConsumoMode={isConsumoMode}
         setIsConsumoMode={setIsConsumoMode}
         isSistemaLiberado={isSistemaLiberado}
@@ -351,10 +359,32 @@ export default function OrdoDomus() {
         onDecline={declineAiConsent}
       />
 
+      <UserProfileModal
+        isOpen={isProfileModalOpen}
+        onClose={() => setIsProfileModalOpen(false)}
+        email={currentUserEmail}
+        initialName={currentUserName}
+        initialPhone={currentUserPhone}
+        roleLabel={
+          !unidadeAtiva
+            ? 'Sem unidade'
+            : unidadeAtiva.papel === 'admin'
+              ? 'Admin'
+              : unidadeAtiva.papel === 'morador'
+                ? 'Morador'
+                : 'Convidado'
+        }
+        onSaved={({ nome, telefone }) => {
+          setCurrentUserName(nome);
+          setCurrentUserPhone(telefone);
+        }}
+      />
+
       {currentUserEmail && unidadeAtiva && unidadeAtiva.status === 'aprovado' && unidadeAtiva.papel !== 'convidado' && (
         <>
           <VoiceAssistantBar
             userEmail={currentUserEmail}
+            userName={currentUserName}
             isAdmin={unidadeAtiva.papel === 'admin'}
             inventory={fullInventory}
             onNavigate={(tab, consumoMode, search) => {

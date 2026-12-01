@@ -2,12 +2,15 @@ import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { logger } from '../lib/logger';
 import { clearObservabilityUser, setObservabilityUser } from '../lib/observability';
+import { fetchMyProfile } from '../repositories/profileRepository';
 import type { UnitMembership } from '../types/domain';
 
 export type Unidade = UnitMembership;
 
 export function useAuth() {
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
+  const [currentUserName, setCurrentUserName] = useState<string | null>(null);
+  const [currentUserPhone, setCurrentUserPhone] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [isSystemAdmin, setIsSystemAdmin] = useState<boolean>(false);
   const [unidades, setUnidades] = useState<Unidade[]>([]);
@@ -105,6 +108,8 @@ export function useAuth() {
     loadedUserIdRef.current = null;
     inFlightUserIdRef.current = null;
     setCurrentUserEmail(null);
+    setCurrentUserName(null);
+    setCurrentUserPhone(null);
     setCurrentUserId(null);
     clearObservabilityUser();
     setIsSystemAdmin(false);
@@ -147,12 +152,15 @@ export function useAuth() {
       }, 5000);
 
       try {
-        const [sysAdminResult, lista] = await Promise.all([
+        const [sysAdminResult, lista, profile] = await Promise.all([
           supabase.rpc('is_system_admin'),
           carregarUnidades(userId),
+          fetchMyProfile(userId, email),
         ]);
         if (cancelled || isLoggingOut.current) return;
         setIsSystemAdmin(Boolean(sysAdminResult.data));
+        setCurrentUserName(profile.nome || null);
+        setCurrentUserPhone(profile.telefone || null);
         setUnidades(lista);
         reconciliarUnidadeAtiva(lista);
         loadedUserIdRef.current = userId;
@@ -242,6 +250,10 @@ export function useAuth() {
 
   return {
     currentUserEmail,
+    currentUserName,
+    currentUserPhone,
+    setCurrentUserName,
+    setCurrentUserPhone,
     currentUserId,
     unidades,
     unidadeAtiva,

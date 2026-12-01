@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'motion/react';
-import { Package, Settings, LogOut, ChevronDown, Check, BarChart2, Table as TableIcon, Box, ShoppingCart, MapPin, ClipboardList } from 'lucide-react';
+import { Package, Settings, LogOut, ChevronDown, Check, BarChart2, Table as TableIcon, Box, ShoppingCart, MapPin, ClipboardList, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { APP_VALIDATION_VERSION } from '../lib/appVersion';
 import type { UnitMembership } from '../types/domain';
@@ -15,8 +15,10 @@ interface MainHeaderProps {
   setActiveTab: (tab: AppTab) => void;
   pendentesCount: number;
   onOpenAdminModal: () => void;
+  onOpenProfileModal: () => void;
   onSignOut: () => void;
   currentUserEmail: string | null;
+  currentUserName?: string | null;
   isConsumoMode: boolean;
   setIsConsumoMode: (val: boolean) => void;
   isSistemaLiberado: boolean;
@@ -31,8 +33,10 @@ export function MainHeader({
   setActiveTab,
   pendentesCount,
   onOpenAdminModal,
+  onOpenProfileModal,
   onSignOut,
   currentUserEmail,
+  currentUserName,
   isConsumoMode,
   setIsConsumoMode,
   isSistemaLiberado,
@@ -178,16 +182,34 @@ export function MainHeader({
 
               <div className="h-8 w-px bg-slate-200 hidden dark:bg-border sm:block mx-1" />
 
-              <div className="hidden sm:flex flex-col items-end">
+              <button
+                type="button"
+                onClick={onOpenProfileModal}
+                title="Editar meu cadastro (nome e telefone)"
+                className="hidden sm:flex flex-col items-end rounded-2xl px-2.5 py-1 text-right transition-colors hover:bg-slate-100 dark:hover:bg-accent"
+              >
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none mb-1 dark:text-muted-foreground">Usuário</p>
-                <p className="text-sm font-bold text-slate-700 max-w-[150px] truncate dark:text-foreground">{currentUserEmail}</p>
+                <p className="text-sm font-bold text-slate-700 max-w-[160px] truncate dark:text-foreground">
+                  {currentUserName?.trim() || currentUserEmail}
+                </p>
                 <p
                   className="mt-0.5 font-mono text-[9px] font-bold leading-none text-slate-400 dark:text-muted-foreground"
                   title="Versão temporária para validação"
                 >
                   {APP_VALIDATION_VERSION}
                 </p>
-              </div>
+              </button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={onOpenProfileModal}
+                title="Meu Cadastro"
+                className="sm:hidden w-11 h-11 rounded-2xl text-slate-500 hover:bg-slate-100 dark:text-muted-foreground dark:hover:bg-accent"
+              >
+                <User className="w-5 h-5" />
+              </Button>
 
               {isSystemAdmin && (
                 <Button 

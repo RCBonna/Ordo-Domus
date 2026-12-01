@@ -2,14 +2,18 @@ import { normalizarBusca } from './utils';
 import type { InventoryItem } from '../types/domain';
 import type { AppTab } from '../components/MainHeader';
 
+export type VoiceGender = 'female' | 'male';
+
 export interface VoiceAssistantSettings {
   assistantName: string;
   speakResponses: boolean;
+  voiceGender: VoiceGender;
 }
 
 const DEFAULT_VOICE_SETTINGS: VoiceAssistantSettings = {
   assistantName: 'OrdoDomus',
   speakResponses: true,
+  voiceGender: 'female',
 };
 
 function getVoiceStorageKey(userKey?: string | null): string {
@@ -29,6 +33,7 @@ export function loadVoiceSettings(userKey?: string | null): VoiceAssistantSettin
     return {
       assistantName: name,
       speakResponses: parsed.speakResponses ?? true,
+      voiceGender: parsed.voiceGender === 'male' ? 'male' : 'female',
     };
   } catch {
     return { ...DEFAULT_VOICE_SETTINGS };
@@ -41,6 +46,7 @@ export function saveVoiceSettings(userKey: string | null | undefined, settings: 
     const clean: VoiceAssistantSettings = {
       assistantName: settings.assistantName.trim().slice(0, 32) || DEFAULT_VOICE_SETTINGS.assistantName,
       speakResponses: Boolean(settings.speakResponses),
+      voiceGender: settings.voiceGender === 'male' ? 'male' : 'female',
     };
     window.localStorage.setItem(getVoiceStorageKey(userKey), JSON.stringify(clean));
   } catch {
@@ -49,7 +55,90 @@ export function saveVoiceSettings(userKey: string | null | undefined, settings: 
 }
 
 function normalizeWakeToken(text: string): string {
-  return normalizarBusca(text).replace(/[^a-z0-9]/g, '');
+  return normalizarBusca(text)
+    .replace(/[^a-z0-9]/g, '')
+    .replace(/th/g, 't')
+    .replace(/ph/g, 'f')
+    .replace(/y/g, 'i')
+    .replace(/(.)\1+/g, '$1');
+}
+
+function editDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i += 1) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j += 1) {
+      const temp = dp[j];
+      dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1]);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function isWakeTokenMatch(candidate: string, target: string): boolean {
+  if (!candidate || !target) return false;
+  if (candidate === target) return true;
+  if (target.length >= 5 && Math.abs(candidate.length - target.length) <= 1) {
+    return editDistance(candidate, target) <= 1;
+  }
+  return false;
+}
+
+const QUERY_STOPWORDS = new Set([
+  'o', 'a', 'os', 'as', 'um', 'uma', 'uns', 'umas',
+  'de', 'do', 'da', 'dos', 'das', 'que', 'em', 'no', 'na',
+  'nos', 'temos', 'tem', 'ha', 'existe', 'algum', 'alguma',
+]);
+
+export function singularizePtToken(rawToken: string): string {
+  const token = normalizarBusca(rawToken).replace(/[^a-z0-9]/g, '');
+  if (token.length <= 2) return token;
+
+  if (/(oes|aes|aos)$/.test(token) && token.length >= 4) {
+    return token.replace(/(oes|aes|aos)$/, 'ao');
+  }
+  if (/(ais|eis|ois|uis)$/.test(token) && token.length > 4) {
+    return token.replace(/is$/, 'l');
+  }
+  if (token.endsWith('ns') && token.length > 3) {
+    return `${token.slice(0, -2)}m`;
+  }
+  if (/(res|zes|ses|nes)$/.test(token) && token.length > 4) {
+    return token.slice(0, -2);
+  }
+  if (token.endsWith('s') && !token.endsWith('ss')) {
+    return token.slice(0, -1);
+  }
+  return token;
+}
+
+function tokenizeQuery(text: string): string[] {
+  return normalizarBusca(text)
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-z0-9]/g, ''))
+    .filter((w) => w.length > 0 && !QUERY_STOPWORDS.has(w))
+    .map(singularizePtToken)
+    .filter(Boolean);
+}
+
+export function findInventoryMatches(queryText: string, inventory: InventoryItem[]): InventoryItem[] {
+  const queryTokens = tokenizeQuery(queryText);
+  if (queryTokens.length === 0) return [];
+
+  return inventory.filter((item) => {
+    const itemTokens = normalizarBusca(item.nome)
+      .split(/\s+/)
+      .map((w) => singularizePtToken(w))
+      .filter(Boolean);
+
+    return queryTokens.every((qt) =>
+      itemTokens.some((it) => it === qt || it.startsWith(qt) || (it.length >= 3 && qt.startsWith(it))),
+    );
+  });
 }
 
 export function extractWakeWordCommand(
@@ -63,12 +152,16 @@ export function extractWakeWordCommand(
   if (!target) return { matched: false, command: '' };
 
   const words = cleanTranscript.split(/\s+/);
-  let accumulated = '';
-  for (let i = 0; i < Math.min(words.length, 3); i += 1) {
-    accumulated += normalizeWakeToken(words[i]);
-    if (accumulated === target) {
-      const rest = words.slice(i + 1).join(' ').replace(/^[,.:;!?\-\s]+/, '').trim();
-      return { matched: true, command: rest };
+  // Procura o nome da assistente em qualquer posicao (ex.: ruido antes de "Judite ...")
+  for (let start = 0; start < words.length; start += 1) {
+    let accumulated = '';
+    for (let end = start; end < Math.min(words.length, start + 3); end += 1) {
+      accumulated += normalizeWakeToken(words[end]);
+      if (isWakeTokenMatch(accumulated, target)) {
+        const rest = words.slice(end + 1).join(' ').replace(/^[,.:;!?\-\s]+/, '').trim();
+        return { matched: true, command: rest };
+      }
+      if (accumulated.length > target.length + 1) break;
     }
   }
 
@@ -162,14 +255,21 @@ export function classifyVoiceCommand(
     };
   }
 
-  // 2. Consulta de localização / quantidade ("onde está o azeite", "tem leite", "quantos cafés")
-  const queryMatch = norm.match(/^(?:onde esta|onde fica|onde guardei|cad[eê]|tem|quantos|quantas|buscar|procurar)\s+(?:o|a|os|as|um|uma|de\s+)?(.+)$/);
+  // 2. Consulta de localização / quantidade ("onde está o azeite", "quantos leites nós temos", "quanto leite tem")
+  const queryMatch = norm.match(
+    /^(?:onde esta|onde fica|onde guardei|cad[eê]|temos|tem|ha|existe|quantos|quantas|quanto|qual|quais|buscar|procurar|confere se tem|ve se tem|verifique se tem|contra)\s+(?:o|a|os|as|um|uma|algum|alguma|de\s+)?(.+)$/,
+  );
   if (queryMatch) {
-    const query = queryMatch[1].replace(/[?!.]+$/, '').trim();
-    const matches = inventory.filter((item) => {
-      const nameNorm = normalizarBusca(item.nome);
-      return nameNorm.includes(query) || query.includes(nameNorm);
-    });
+    let query = queryMatch[1].replace(/[?!.]+$/, '').trim();
+    let prev = '';
+    while (prev !== query) {
+      prev = query;
+      query = query
+        .replace(/\s+(?:que\s+)?(?:nos\s+temos|temos|tem|ha|existe|no\s+inventario|no\s+estoque|em\s+casa|na\s+casa|aqui)$/i, '')
+        .trim();
+    }
+
+    const matches = findInventoryMatches(query, inventory);
 
     if (matches.length === 0) {
       return {
@@ -180,21 +280,24 @@ export function classifyVoiceCommand(
       };
     }
 
-    const top = matches.slice(0, 2).map((item) => {
+    const top = matches.slice(0, 3).map((item) => {
       const local = [item.comodo, item.armario, item.caixa].filter(Boolean).join(', ');
-      return `${item.nome} está em ${local || 'local não informado'}, quantidade ${item.quantidade}`;
+      return `${item.nome} em ${local || 'local não informado'}, quantidade ${item.quantidade}`;
     });
 
+    const prefix = matches.length > 1 ? `Encontrei ${matches.length} opções: ` : '';
     return {
       intent: 'query',
       query,
       matches,
-      spokenReply: top.join('. ') + '.',
+      spokenReply: prefix + top.join('. ') + '.',
     };
   }
 
-  // 3. Consumo / Saída ("usei 1 pacote de café", "tirei 2 leites", "gastei ...")
-  const consumeMatch = norm.match(/^(?:usei|consumi|tirei|gastei|peguei|acabou|baixar|dar baixa em)\s+(.+)$/);
+  // 3. Consumo / Saída ("usei 1 pacote de café", "retirei um leite condensado", "tirei 2 leites")
+  const consumeMatch = norm.match(
+    /^(?:usei|consumi|tirei|retirei|removi|gastei|peguei|acabou|baixar|baixei|dar baixa em|dei baixa em)\s+(.+)$/,
+  );
   if (consumeMatch) {
     const { quantity, remainder } = parseQuantityPrefix(consumeMatch[1]);
     const cleanedItem = remainder
@@ -202,13 +305,7 @@ export function classifyVoiceCommand(
       .replace(/^(?:de|do|da|dos|das|o|a)\s+/i, '')
       .trim();
 
-    const matchedItem =
-      inventory.find((item) => normalizarBusca(item.nome) === cleanedItem) ??
-      inventory.find((item) => {
-        const n = normalizarBusca(item.nome);
-        return n.includes(cleanedItem) || (cleanedItem.length >= 3 && cleanedItem.includes(n));
-      }) ??
-      null;
+    const matchedItem = findInventoryMatches(cleanedItem, inventory)[0] ?? null;
 
     const spokenReply = matchedItem
       ? `Pronto para dar baixa de ${quantity} em ${matchedItem.nome}.`
@@ -228,18 +325,64 @@ export function classifyVoiceCommand(
   return {
     intent: 'entry',
     rawText: clean,
-    spokenReply: 'Processando entrada no estoque.',
+    spokenReply: 'vamos fazer uma entrada no estoque.',
   };
 }
 
-export function speakText(text: string): void {
+export function formatSpokenReply(userName: string | null | undefined, message: string): string {
+  const firstName = userName?.trim().split(/\s+/)[0];
+  if (!firstName) return message;
+  const trimmed = message.trim();
+  if (!trimmed) return '';
+  const loweredFirst = trimmed.charAt(0).toLowerCase() + trimmed.slice(1);
+  return `${firstName}, ${loweredFirst}`;
+}
+
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+  // Pre-aquece a lista de vozes (alguns navegadores carregam de forma assincrona)
+  window.speechSynthesis.getVoices?.();
+}
+
+let pendingSpeechTimer: number | null = null;
+
+export function speakText(text: string, gender: VoiceGender = 'female'): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window) || !text.trim()) return;
   try {
+    if (pendingSpeechTimer !== null) {
+      window.clearTimeout(pendingSpeechTimer);
+      pendingSpeechTimer = null;
+    }
     window.speechSynthesis.cancel();
+
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'pt-BR';
-    utterance.rate = 1.05;
-    window.speechSynthesis.speak(utterance);
+    utterance.rate = 1.03;
+
+    const voices = window.speechSynthesis.getVoices?.() || [];
+    const ptBrVoices = voices
+      .filter((v) => v.lang.toLowerCase() === 'pt-br')
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const ptVoices = ptBrVoices.length > 0
+      ? ptBrVoices
+      : voices.filter((v) => v.lang.toLowerCase().startsWith('pt')).sort((a, b) => a.name.localeCompare(b.name));
+
+    if (ptVoices.length > 0) {
+      const malePattern = /(daniel|antonio|antônio|ricardo|felipe|tiago|thiago|duarte|donato|fabio|fábio|humberto|julio|júlio|nicolau|valerio|valério|male|homem)/i;
+      const femalePattern = /(maria|francisca|luciana|helena|joana|thalita|vitoria|vitória|camila|fernanda|raquel|brenda|elza|giovanna|leila|leticia|letícia|manuela|yara|female|mulher|google portugu[eê]s)/i;
+      const preferred = ptVoices.find((v) =>
+        gender === 'male' ? malePattern.test(v.name) : femalePattern.test(v.name),
+      );
+      utterance.voice = preferred || ptVoices[0];
+      if (!preferred) {
+        utterance.pitch = gender === 'male' ? 0.88 : 1.08;
+      }
+    }
+
+    // Aguarda 250ms apos cancel() para o audio do sistema abrir sem cortar a 1a silaba
+    pendingSpeechTimer = window.setTimeout(() => {
+      pendingSpeechTimer = null;
+      window.speechSynthesis.speak(utterance);
+    }, 250);
   } catch {
     // Ignora caso TTS esteja indisponível no dispositivo
   }
