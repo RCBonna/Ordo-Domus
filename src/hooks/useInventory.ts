@@ -182,8 +182,9 @@ export function useInventory(unidadeId: string | undefined, onActionRecorded?: (
       toast.success("Item atualizado e registrado.");
       void carregarInventarioCompleto(true);
     } catch (error) {
-      logger.warn(`Falha ao atualizar item de inventario: ${getErrorMessage(error)}`);
-      toast.error("Erro ao salvar alterações.");
+      const msg = getErrorMessage(error, 'Erro ao salvar alterações.');
+      logger.warn(`Falha ao atualizar item de inventario: ${msg}`);
+      toast.error(msg);
     } finally {
       setSavingItemId(null);
     }
@@ -205,9 +206,10 @@ export function useInventory(unidadeId: string | undefined, onActionRecorded?: (
 
       await carregarInventarioCompleto(true);
       toast.success("Item removido e exclusão registrada.");
-    } catch {
-      logger.warn('Falha ao excluir item de inventario.');
-      toast.error("Erro ao excluir item.");
+    } catch (error) {
+      const msg = getErrorMessage(error, 'Erro ao excluir item.');
+      logger.warn(`Falha ao excluir item de inventario: ${msg}`);
+      toast.error(msg);
     }
   };
 
@@ -234,9 +236,10 @@ export function useInventory(unidadeId: string | undefined, onActionRecorded?: (
         }
       });
       await carregarInventarioCompleto(true);
-    } catch {
-      logger.warn('Falha ao registrar consumo de item.');
-      toast.error("Erro ao registrar consumo.");
+    } catch (error) {
+      const msg = getErrorMessage(error, 'Erro ao registrar consumo.');
+      logger.warn(`Falha ao registrar consumo de item: ${msg}`);
+      toast.error(msg);
     }
   };
 
@@ -254,9 +257,10 @@ export function useInventory(unidadeId: string | undefined, onActionRecorded?: (
 
       toast.success("Consumo desfeito e registrado.");
       await carregarInventarioCompleto(true);
-    } catch {
-      logger.warn('Falha ao desfazer consumo de item.');
-      toast.error("Não foi possível desfazer.");
+    } catch (error) {
+      const msg = getErrorMessage(error, 'Não foi possível desfazer.');
+      logger.warn(`Falha ao desfazer consumo de item: ${msg}`);
+      toast.error(msg);
     }
   };
 

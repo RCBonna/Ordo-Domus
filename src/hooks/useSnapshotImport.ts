@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '../lib/supabaseClient';
-import { compressImage, getErrorMessage } from '../lib/utils';
+import { getErrorMessage, prepareImageForExtraction } from '../lib/utils';
 import { logger } from '../lib/logger';
 import {
   extractInventoryDataFromSnapshot,
@@ -49,9 +49,11 @@ export function useSnapshotImport(
     try {
       toast.info('Processando foto do local...', { id: 'import-snapshot' });
 
-      const base64DataUrl = await compressImage(file, SNAPSHOT_MAX_WIDTH, SNAPSHOT_MAX_HEIGHT);
-      const mimeType = 'image/webp';
-      const imageBase64 = base64DataUrl.split(',')[1];
+      const { base64Data: imageBase64, mimeType } = await prepareImageForExtraction(
+        file,
+        SNAPSHOT_MAX_WIDTH,
+        SNAPSHOT_MAX_HEIGHT,
+      );
       const sourceHash = await sha256Hex(imageBase64);
       const importedAt = new Date().toISOString();
       const normalizedContext = normalizeContext(snapshotContext);

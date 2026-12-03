@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { extractInventoryDataFromReceipt } from '../services/geminiService';
-import { compressImage, getErrorMessage } from '../lib/utils';
+import { compressImage, getErrorMessage, prepareImageForExtraction } from '../lib/utils';
 import { logger } from '../lib/logger';
 import { toast } from 'sonner';
 import type { AiConsentScope } from './useAiConsent';
@@ -39,10 +39,8 @@ export function useReceiptImport(
     try {
       toast.info('Processando imagem do cupom...', { id: 'import-receipt' });
       
-      // 1. Compress Image
-      const base64DataUrl = await compressImage(file, 800);
-      const mimeType = 'image/webp';
-      const base64Data = base64DataUrl.split(',')[1];
+      // 1. Prepare Image (WebP compressed or raw HEIC/HEIF fallback)
+      const { base64Data, mimeType } = await prepareImageForExtraction(file, 800);
       const cupomHash = await sha256Hex(base64Data);
 
       const { data: existingImport, error: existingImportError } = await supabase

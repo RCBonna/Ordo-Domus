@@ -272,3 +272,5 @@
 - Cadastro do usuario: nome exibido no header (MainHeader.tsx) no lugar do e-mail, modal Meu Cadastro (UserProfileModal.tsx) para editar nome e telefone com e-mail/perfil bloqueados, migration 20261130201000_user_profile_phone_and_update.sql (perfis.telefone + RPC atualizar_meu_perfil).
 
 - Ajustes voz/entrada: versao no formato V. aaaa/mm/dd - hh:mm:ss, pausa de voz 2s, campo Validade visivel em EntrySection, voz masculina/feminina e saudacao com o nome do usuario.
+
+- Suporte a fotos HEIC/HEIF do iPhone em qualquer navegador (prepareImageForExtraction em utils.ts, useReceiptImport.ts, useSnapshotImport.ts e EntrySection.tsx).

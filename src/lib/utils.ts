@@ -215,13 +215,28 @@ export const formatarData = (dataRaw?: string | null) => {
   return formatBr(dia, mes, ano);
 };
 
-export const compressImage = (file: File, maxWidth = 800, maxHeight = Number.POSITIVE_INFINITY): Promise<string> => {
+export function detectHeicMimeType(file: Pick<File, 'name' | 'type'>): 'image/heic' | 'image/heif' | null {
+  const mime = (file.type || '').toLowerCase();
+  const name = (file.name || '').toLowerCase();
+  if (mime === 'image/heif' || name.endsWith('.heif')) return 'image/heif';
+  if (mime === 'image/heic' || name.endsWith('.heic')) return 'image/heic';
+  return null;
+}
+
+const MAX_RAW_HEIC_BYTES = 5_500_000;
+
+export const prepareImageForExtraction = (
+  file: File,
+  maxWidth = 800,
+  maxHeight = Number.POSITIVE_INFINITY,
+): Promise<{ base64Data: string; mimeType: string }> => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = (event) => {
+      const rawDataUrl = event.target?.result as string;
       const img = new Image();
-      img.src = event.target?.result as string;
+      img.src = rawDataUrl;
       img.onload = () => {
         const canvas = document.createElement('canvas');
         let width = img.width;
@@ -245,12 +260,34 @@ export const compressImage = (file: File, maxWidth = 800, maxHeight = Number.POS
 
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Convert to WebP format, 0.8 quality
         const dataUrl = canvas.toDataURL('image/webp', 0.8);
-        resolve(dataUrl);
+        resolve({ base64Data: dataUrl.split(',')[1] || '', mimeType: 'image/webp' });
       };
-      img.onerror = (error) => reject(error);
+      img.onerror = (error) => {
+        const heicMime = detectHeicMimeType(file);
+        if (heicMime) {
+          if (file.size > MAX_RAW_HEIC_BYTES) {
+            reject(new Error('Foto HEIC muito grande (máximo 5,5 MB neste navegador).'));
+            return;
+          }
+          const rawBase64 = rawDataUrl.split(',')[1] || '';
+          if (rawBase64) {
+            resolve({ base64Data: rawBase64, mimeType: heicMime });
+            return;
+          }
+        }
+        reject(error);
+      };
     };
     reader.onerror = (error) => reject(error);
   });
+};
+
+export const compressImage = async (
+  file: File,
+  maxWidth = 800,
+  maxHeight = Number.POSITIVE_INFINITY,
+): Promise<string> => {
+  const { base64Data, mimeType } = await prepareImageForExtraction(file, maxWidth, maxHeight);
+  return `data:${mimeType};base64,${base64Data}`;
 };

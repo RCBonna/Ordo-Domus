@@ -173,7 +173,7 @@ export function EntrySection({
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <input 
                   type="file" 
-                  accept="image/*" 
+                  accept="image/*,.heic,.heif" 
                   capture="environment" 
                   className="hidden" 
                   ref={fileInputRef} 
@@ -181,7 +181,7 @@ export function EntrySection({
                 />
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.heic,.heif"
                   capture="environment"
                   className="hidden"
                   ref={snapshotFileInputRef}
