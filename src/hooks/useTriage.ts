@@ -65,11 +65,43 @@ export interface TriageItem {
   matchReason: string;
 }
 
+export interface TriageHeaderLocation {
+  comodo: string;
+  armario: string;
+  caixa: string;
+}
+
+export function resolveTriageDraftWithHeader(
+  draft: ReceiptTriageDraft,
+  header: TriageHeaderLocation,
+): ReceiptTriageDraft {
+  return {
+    ...draft,
+    comodo: draft.comodo.trim() ? draft.comodo : header.comodo.trim(),
+    armario: draft.armario.trim() ? draft.armario : header.armario.trim(),
+    caixa: draft.caixa.trim() ? draft.caixa : header.caixa.trim(),
+  };
+}
+
+export function formatTriageItemNameWithBrand(baseName: string, brand?: string | null): string {
+  const cleanName = baseName.trim();
+  const cleanBrand = brand?.trim() || '';
+  if (!cleanName || !cleanBrand) return cleanName;
+  if (normalizarBusca(cleanName).includes(normalizarBusca(cleanBrand))) {
+    return cleanName;
+  }
+  return `${cleanName} - ${cleanBrand}`;
+}
+
 export function buildTriageDraft(item: TriageItem): ReceiptTriageDraft {
   const inventoryMatch = item.matchLevel !== 'weak' ? item.inventoryMatch : null;
+  const rawName = item.dictMatch?.nome_oficial_inventario || inventoryMatch?.nome || item.nome_bruto;
+  const nome = item.dictMatch?.nome_oficial_inventario
+    ? rawName
+    : formatTriageItemNameWithBrand(rawName, item.source_metadata?.marca);
 
   return {
-    nome: item.dictMatch?.nome_oficial_inventario || inventoryMatch?.nome || item.nome_bruto,
+    nome,
     categoria: normalizarCategoria(item.dictMatch?.categoria || inventoryMatch?.categoria || item.categoria_sugerida || inferCategoryFromName(item.nome_bruto)),
     comodo: item.comodo_sugerido || item.dictMatch?.comodo || inventoryMatch?.comodo || '',
     armario: item.armario_sugerido || inventoryMatch?.armario || '',

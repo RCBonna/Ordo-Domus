@@ -274,3 +274,7 @@
 - Ajustes voz/entrada: versao no formato V. aaaa/mm/dd - hh:mm:ss, pausa de voz 2s, campo Validade visivel em EntrySection, voz masculina/feminina e saudacao com o nome do usuario.
 
 - Suporte a fotos HEIC/HEIF do iPhone em qualquer navegador (prepareImageForExtraction em utils.ts, useReceiptImport.ts, useSnapshotImport.ts e EntrySection.tsx).
+
+- Triagem: campos padrao no cabecalho (Comodo, Armario/Prateleira, Caixa/Gaveta) com fallback apenas para campos vazios do produto (resolveTriageDraftWithHeader + testes).
+
+- Triagem por foto: prompt inclui gramatura no nome do item e buildTriageDraft acrescenta ' - <Marca>' quando houver marca (formatTriageItemNameWithBrand + testes).

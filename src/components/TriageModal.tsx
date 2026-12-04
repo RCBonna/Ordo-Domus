@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { buildTriageDraft, useTriage } from '../hooks/useTriage';
-import type { TriageMatchLevel } from '../hooks/useTriage';
+import { buildTriageDraft, resolveTriageDraftWithHeader, useTriage } from '../hooks/useTriage';
+import type { TriageHeaderLocation, TriageMatchLevel } from '../hooks/useTriage';
 import { getErrorMessage } from '../lib/utils';
 import type { HistoryItem, ReceiptTriageDraft } from '../types/domain';
 
@@ -27,10 +27,17 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
   const [isDiscardingAll, setIsDiscardingAll] = useState(false);
   const [isDiscardAllConfirmOpen, setIsDiscardAllConfirmOpen] = useState(false);
   const [matchFilter, setMatchFilter] = useState<'all' | TriageMatchLevel>('all');
+  const [headerLocation, setHeaderLocation] = useState<TriageHeaderLocation>({
+    comodo: '',
+    armario: '',
+    caixa: '',
+  });
 
   useEffect(() => {
     if (isOpen) {
       fetchPendingItems();
+    } else {
+      setHeaderLocation({ comodo: '', armario: '', caixa: '' });
     }
   }, [isOpen, fetchPendingItems]);
 
@@ -57,8 +64,9 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
 
   const readySmartItems = useMemo(() => pendingItems.filter((item) => {
     const draft = drafts[item.id];
-    return Boolean(item.matchLevel === 'strong' && draft && isDraftReady(draft));
-  }), [drafts, pendingItems]);
+    if (item.matchLevel !== 'strong' || !draft) return false;
+    return isDraftReady(resolveTriageDraftWithHeader(draft, headerLocation));
+  }), [drafts, headerLocation, pendingItems]);
 
   const updateDraft = (id: string, patch: Partial<ReceiptTriageDraft>) => {
     setDrafts((current) => ({
@@ -91,14 +99,15 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
     const draft = drafts[itemId];
     if (!item || !draft) return;
 
-    if (!isDraftReady(draft)) {
+    const effectiveDraft = resolveTriageDraftWithHeader(draft, headerLocation);
+    if (!isDraftReady(effectiveDraft)) {
       toast.error('Preencha nome, categoria e cômodo antes de salvar.');
       return;
     }
 
     setSavingItemId(itemId);
     try {
-      const historyItem = await finalizeItem(item, draft);
+      const historyItem = await finalizeItem(item, effectiveDraft);
       onItemFinalized(historyItem);
       onTriageChanged();
       toast.success('Item efetivado no inventário.');
@@ -122,7 +131,8 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
         const draft = drafts[item.id];
         if (!draft) continue;
 
-        const historyItem = await finalizeItem(item, draft);
+        const effectiveDraft = resolveTriageDraftWithHeader(draft, headerLocation);
+        const historyItem = await finalizeItem(item, effectiveDraft);
         onItemFinalized(historyItem);
         savedCount += 1;
       }
@@ -203,7 +213,37 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
           </div>
 
           {pendingItems.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
+            <>
+              <div className="mt-4 rounded-xl border border-slate-200/80 bg-white p-3 dark:border-border dark:bg-card">
+                <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+                  Local padrão do lote (preenche campos vazios dos produtos ao salvar)
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <Input
+                    disabled={isMutating}
+                    value={headerLocation.comodo}
+                    onChange={(event) => setHeaderLocation((prev) => ({ ...prev, comodo: event.target.value }))}
+                    placeholder="Cômodo padrão"
+                    className="h-10 rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
+                  />
+                  <Input
+                    disabled={isMutating}
+                    value={headerLocation.armario}
+                    onChange={(event) => setHeaderLocation((prev) => ({ ...prev, armario: event.target.value }))}
+                    placeholder="Armário/Prateleira padrão"
+                    className="h-10 rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
+                  />
+                  <Input
+                    disabled={isMutating}
+                    value={headerLocation.caixa}
+                    onChange={(event) => setHeaderLocation((prev) => ({ ...prev, caixa: event.target.value }))}
+                    placeholder="Caixa/Gaveta padrão"
+                    className="h-10 rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
               <FilterButton
                 label="Todos"
                 count={pendingItems.length}
@@ -238,6 +278,7 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
                 />
               )}
             </div>
+            </>
           )}
         </div>
 
@@ -304,7 +345,8 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
             <div className="space-y-4">
               {filteredItems.map((item) => {
                 const draft = drafts[item.id] || buildTriageDraft(item);
-                const isReady = isDraftReady(draft);
+                const effectiveDraft = resolveTriageDraftWithHeader(draft, headerLocation);
+                const isReady = isDraftReady(effectiveDraft);
                 const isSaving = savingItemId === item.id;
                 const tone = getMatchTone(item.matchLevel);
                 const origin = getOriginMeta(item.origem);
@@ -397,7 +439,7 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
                         disabled={isMutating}
                         value={draft.comodo}
                         onChange={(event) => updateDraft(item.id, { comodo: event.target.value })}
-                        placeholder="Cômodo"
+                        placeholder={headerLocation.comodo.trim() ? `Usará: ${headerLocation.comodo.trim()}` : 'Cômodo'}
                         className="h-11 rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
                       />
                       <Input
@@ -412,14 +454,14 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
                         disabled={isMutating}
                         value={draft.armario}
                         onChange={(event) => updateDraft(item.id, { armario: event.target.value })}
-                        placeholder="Armário/prateleira"
+                        placeholder={headerLocation.armario.trim() ? `Usará: ${headerLocation.armario.trim()}` : 'Armário/prateleira'}
                         className="h-11 rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
                       />
                       <Input
                         disabled={isMutating}
                         value={draft.caixa}
                         onChange={(event) => updateDraft(item.id, { caixa: event.target.value })}
-                        placeholder="Caixa/gaveta"
+                        placeholder={headerLocation.caixa.trim() ? `Usará: ${headerLocation.caixa.trim()}` : 'Caixa/gaveta'}
                         className="h-11 rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
                       />
                       <Input
