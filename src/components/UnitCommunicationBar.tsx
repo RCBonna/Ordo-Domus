@@ -167,6 +167,11 @@ export function UnitCommunicationBar({
                       <span className="truncate font-bold text-slate-700 dark:text-foreground">
                         {qty}x {entry.item}
                       </span>
+                      {entry.usuarioNome && (
+                        <span className="hidden truncate text-[11px] font-medium text-slate-500 sm:inline dark:text-muted-foreground">
+                          · {entry.usuarioNome}
+                        </span>
+                      )}
                       {entry.comodo && (
                         <span className="hidden truncate text-[11px] font-medium text-slate-400 sm:inline dark:text-muted-foreground">
                           · {entry.comodo}

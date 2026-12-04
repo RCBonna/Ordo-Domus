@@ -1,5 +1,12 @@
 # Resumo Diario
 
+## 2026-12-04
+
+- Exibida discretamente a versão do aplicativo (`APP_VALIDATION_VERSION`) no rodapé da tela de login em `src/components/AuthOverlay.tsx`.
+- Corrigida a RPC `listar_movimentacoes_unidade` (migration `20261204191500_fix_listar_movimentacoes_membros_unidades.sql` corrigindo o nome da tabela para `public.membros_unidades` e migration `20261204191000` com casts explícitos e backfill de `user_id` para Roberto).
+- Adicionado log de aviso (`logger.warn`) em `fetchRecentInventoryMovements` (`src/repositories/movementRepository.ts`) quando a RPC falha antes de recorrer ao fallback.
+- Reestruturado o `InventoryDashboard.tsx` com a tabela de **Retiradas e Movimentações** em largura total e os cards **Reposição Sugerida** e **Linha do Tempo** recolhidos por padrão.
+
 ## 2026-11-26
 
 - Criado o painel interativo `OrdoDomus-Iniciar.ps1` na raiz do projeto no padrao visual solicitado (`Controle do Servico` com opcoes `[1] Iniciar servico e abrir no Chrome`, `[2] Abrir no Chrome`, `[3] Parar servico (baixar)` e `[0] Sair`).
@@ -278,3 +285,5 @@
 - Triagem: campos padrao no cabecalho (Comodo, Armario/Prateleira, Caixa/Gaveta) com fallback apenas para campos vazios do produto (resolveTriageDraftWithHeader + testes).
 
 - Triagem por foto: prompt inclui gramatura no nome do item e buildTriageDraft acrescenta ' - <Marca>' quando houver marca (formatTriageItemNameWithBrand + testes).
+
+- Retiradas do estoque: RPC listar_movimentacoes_unidade (migration 20261204184500) retornando usuario_nome, tabela 'Retiradas e Movimentacoes' no InventoryDashboard (Data, Quem, O que, Quanto) e exibicao de quem agiu na Linha do Tempo e UnitCommunicationBar.

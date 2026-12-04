@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import { Package } from 'lucide-react';
+import { APP_VALIDATION_VERSION } from '../lib/appVersion';
 import Auth from './Auth';
 
 export function AuthOverlay() {
@@ -20,6 +21,12 @@ export function AuthOverlay() {
             <p className="text-slate-400 text-sm font-medium mt-1 dark:text-muted-foreground">Sua casa em ordem, sem esforço</p>
           </div>
           <Auth />
+          <p
+            className="mt-5 text-center font-mono text-[10px] font-semibold tracking-wide text-slate-400/80 dark:text-muted-foreground/70"
+            title="Versão do aplicativo"
+          >
+            {APP_VALIDATION_VERSION}
+          </p>
         </div>
       </motion.div>
     </div>

@@ -60,6 +60,8 @@ export interface HistoryItem {
   caixa?: string;
   validade?: string;
   transcricao?: string;
+  userId?: string;
+  usuarioNome?: string;
 }
 
 export interface DashboardChartDatum {

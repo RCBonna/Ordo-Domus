@@ -14,6 +14,8 @@ export interface ExtractedItem {
   data?: string;
   transcricao?: string;
   triage_id?: string;
+  userId?: string;
+  usuarioNome?: string;
 }
 
 export interface ExtractedReceiptItem {

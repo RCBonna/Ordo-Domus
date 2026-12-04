@@ -376,6 +376,8 @@ export function useExtraction(unidadeId: string | undefined, ensureAiConsent?: E
         armario: item.armario || '',
         caixa: item.caixa || '',
         validade: item.validade || '',
+        userId: item.userId,
+        usuarioNome: item.usuarioNome,
       })));
     } catch {
       logger.warn('Falha ao carregar historico de movimentacoes.');
@@ -404,7 +406,9 @@ export function useExtraction(unidadeId: string | undefined, ensureAiConsent?: E
       transcricao: item.transcricao,
       armario: item.armario || '',
       caixa: item.caixa || '',
-      validade: item.validade || ''
+      validade: item.validade || '',
+      userId: item.userId,
+      usuarioNome: item.usuarioNome,
     }, ...prev]);
   };
 

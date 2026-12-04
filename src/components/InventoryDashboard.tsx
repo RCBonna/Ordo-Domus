@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Card, CardContent } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { 
   Box, AlertTriangle, Clock, TrendingUp, MapPin, 
   PieChart as PieChartIcon, Plus, History, Tag, Trash2, Edit3,
-  Calendar, ArrowRight, Package, ShoppingCart, Zap
+  Calendar, ArrowRight, Package, ShoppingCart, Zap, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { 
   ResponsiveContainer, BarChart, CartesianGrid, XAxis, YAxis, 
@@ -153,7 +153,26 @@ export function InventoryDashboard({
            d.getFullYear() === today.getFullYear();
   }).length, [history]);
   const visibleTodayActivityCount = dashboardMetrics?.today_activity_count ?? todayActivityCount;
-  const visibleHistory = dashboardMetrics?.recent_movements ?? history;
+  const [movementFilter, setMovementFilter] = useState<'saidas' | 'consumo' | 'exclusao' | 'todos'>('saidas');
+  const [movementSearch, setMovementSearch] = useState('');
+  const [isReplenishmentOpen, setIsReplenishmentOpen] = useState(false);
+  const [isTimelineOpen, setIsTimelineOpen] = useState(false);
+
+  const visibleHistory = history.length > 0 ? history : (dashboardMetrics?.recent_movements ?? []);
+  const filteredWithdrawals = useMemo(() => {
+    const q = movementSearch.trim().toLowerCase();
+    return visibleHistory.filter((item) => {
+      if (movementFilter === 'saidas' && item.tipo !== 'consumo' && item.tipo !== 'exclusao') return false;
+      if (movementFilter === 'consumo' && item.tipo !== 'consumo') return false;
+      if (movementFilter === 'exclusao' && item.tipo !== 'exclusao') return false;
+      if (!q) return true;
+      return (
+        item.item.toLowerCase().includes(q) ||
+        (item.usuarioNome || '').toLowerCase().includes(q) ||
+        (item.comodo || '').toLowerCase().includes(q)
+      );
+    });
+  }, [movementFilter, movementSearch, visibleHistory]);
   
   const chartColors = ['#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#06b6d4'];
 
@@ -400,118 +419,265 @@ export function InventoryDashboard({
         <div className="space-y-8">
           
           {/* Suggested Replenishment */}
-          <div className="bg-white border border-indigo-100 rounded-[32px] p-8 shadow-sm dark:border-indigo-900/50 dark:bg-card">
-            <h3 className="text-lg font-black mb-6 flex items-center gap-2 text-indigo-900 dark:text-indigo-200">
-              <ShoppingCart className="w-5 h-5 text-indigo-500" />
-              Reposição Sugerida
-            </h3>
-            <div className="space-y-3">
-              {criticalStock.map((item, idx) => (
-                <div 
-                  key={idx} 
-                  onClick={() => onNavigateToItem?.(item.nome)}
-                  className="flex items-center justify-between p-3 bg-indigo-50/50 rounded-2xl border border-indigo-100/50 group hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer dark:border-indigo-900/50 dark:bg-indigo-950/25 dark:hover:bg-indigo-950/40"
-                >
-                  <div className="flex flex-col">
-                    <span className="font-bold text-sm leading-tight text-slate-700 group-hover:text-indigo-700 transition-colors dark:text-foreground dark:group-hover:text-indigo-200">{item.nome}</span>
-                    <span className="text-xs text-slate-400 font-bold uppercase tracking-wider dark:text-muted-foreground">{item.comodo}</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded-lg text-xs font-black dark:bg-indigo-900/60 dark:text-indigo-200">
-                      {item.quantidade} un
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-indigo-300 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-                  </div>
-                </div>
-              ))}
-              {criticalStock.length === 0 && (
-                <div className="text-center py-8 opacity-50 text-indigo-900 dark:text-indigo-200">
-                  <Package className="w-8 h-8 mx-auto mb-2" />
-                  <p className="text-xs font-bold">Tudo em ordem!</p>
-                </div>
-              )}
-              {criticalStockCount > 8 && (
-                <p className="text-xs text-center text-slate-400 font-bold uppercase mt-2 dark:text-muted-foreground">
-                  + {criticalStockCount - 8} itens críticos
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Activity Feed */}
-          <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm flex flex-col h-[520px] dark:border-border dark:bg-card">
-            <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest mb-6 flex items-center gap-2 shrink-0 dark:text-foreground">
-              <History className="w-4 h-4 text-slate-400 dark:text-muted-foreground" />
-              Linha do Tempo
-            </h3>
-            <div className="flex-1 overflow-y-auto -mr-2 pr-2">
-              <div className="space-y-4">
-                {visibleHistory.slice(0, 30).map((item, idx) => {
-                  const isConsumo = item.tipo === 'consumo';
-                  const isExclusao = item.tipo === 'exclusao';
-                  const isAjuste = item.tipo === 'ajuste';
-                  const isEntrada = item.tipo === 'entrada';
-
-                  let dataFormatada = 'Agora';
-                  if (item.data) {
-                    const d = new Date(item.data);
-                    const today = new Date();
-                    const isToday = d.getDate() === today.getDate() && d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear();
-                    dataFormatada = isToday 
-                      ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-                      : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-                  }
-                  
-                  let colorClass = 'bg-emerald-50 text-emerald-600 border-emerald-100';
-                  let icon = <Plus className="w-3.5 h-3.5" />;
-                  let label = `Entrada em ${item.comodo}`;
-                  let sign = '+';
-
-                  if (isConsumo) {
-                    colorClass = 'bg-rose-50 text-rose-600 border-rose-100';
-                    icon = <ArrowRight className="w-3.5 h-3.5 rotate-45" />;
-                    label = `Saída de ${item.comodo}`;
-                    sign = '-';
-                  } else if (isExclusao) {
-                    colorClass = 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-muted dark:text-muted-foreground dark:border-border';
-                    icon = <Trash2 className="w-3.5 h-3.5" />;
-                    label = `Removido`;
-                    sign = '';
-                  } else if (isAjuste) {
-                    colorClass = 'bg-amber-50 text-amber-600 border-amber-100';
-                    icon = <Edit3 className="w-3.5 h-3.5" />;
-                    label = `Atualizado`;
-                    sign = '';
-                  }
-
-                  return (
-                    <div key={idx} className="relative pl-6 pb-4 border-l border-slate-100 last:pb-0 dark:border-border">
-                      <div className={`absolute -left-[7px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white flex items-center justify-center dark:border-card ${colorClass.split(' ')[0]}`}>
-                        <div className={`w-1 h-1 rounded-full ${colorClass.split(' ')[1].replace('text-', 'bg-')}`} />
-                      </div>
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between">
-                          <span className="font-bold text-slate-700 text-xs truncate max-w-[120px] dark:text-foreground">{item.item}</span>
-                          <span className="text-xs text-slate-300 font-black dark:text-muted-foreground">{dataFormatada}</span>
-                        </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-slate-400 font-bold uppercase tracking-tight dark:text-muted-foreground">{label}</span>
-                          <span className={`text-xs font-black ${colorClass.split(' ')[1]}`}>
-                            {sign}{item.quantidade}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-                {visibleHistory.length === 0 && (
-                  <p className="text-slate-300 text-center py-10 italic text-sm font-bold dark:text-muted-foreground">Sem atividades registradas.</p>
+          <div className="bg-white border border-indigo-100 rounded-[32px] p-6 sm:p-8 shadow-sm dark:border-indigo-900/50 dark:bg-card">
+            <button
+              type="button"
+              onClick={() => setIsReplenishmentOpen((prev) => !prev)}
+              className="flex w-full items-center justify-between gap-3 text-left"
+            >
+              <h3 className="text-lg font-black flex items-center gap-2 text-indigo-900 dark:text-indigo-200">
+                <ShoppingCart className="w-5 h-5 text-indigo-500" />
+                Reposição Sugerida
+              </h3>
+              <div className="flex items-center gap-2">
+                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-black text-indigo-700 dark:bg-indigo-950/50 dark:text-indigo-200">
+                  {criticalStockCount}
+                </span>
+                {isReplenishmentOpen ? (
+                  <ChevronUp className="h-5 w-5 text-indigo-400" />
+                ) : (
+                  <ChevronDown className="h-5 w-5 text-indigo-400" />
                 )}
               </div>
-            </div>
+            </button>
+            {isReplenishmentOpen && (
+              <div className="mt-6 space-y-3">
+                {criticalStock.map((item, idx) => (
+                  <div 
+                    key={idx} 
+                    onClick={() => onNavigateToItem?.(item.nome)}
+                    className="flex items-center justify-between p-3 bg-indigo-50/50 rounded-2xl border border-indigo-100/50 group hover:bg-indigo-50 hover:border-indigo-200 transition-all cursor-pointer dark:border-indigo-900/50 dark:bg-indigo-950/25 dark:hover:bg-indigo-950/40"
+                  >
+                    <div className="flex flex-col">
+                      <span className="font-bold text-sm leading-tight text-slate-700 group-hover:text-indigo-700 transition-colors dark:text-foreground dark:group-hover:text-indigo-200">{item.nome}</span>
+                      <span className="text-xs text-slate-400 font-bold uppercase tracking-wider dark:text-muted-foreground">{item.comodo}</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded-lg text-xs font-black dark:bg-indigo-900/60 dark:text-indigo-200">
+                        {item.quantidade} un
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-indigo-300 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
+                    </div>
+                  </div>
+                ))}
+                {criticalStock.length === 0 && (
+                  <div className="text-center py-8 opacity-50 text-indigo-900 dark:text-indigo-200">
+                    <Package className="w-8 h-8 mx-auto mb-2" />
+                    <p className="text-xs font-bold">Tudo em ordem!</p>
+                  </div>
+                )}
+                {criticalStockCount > 8 && (
+                  <p className="text-xs text-center text-slate-400 font-bold uppercase mt-2 dark:text-muted-foreground">
+                    + {criticalStockCount - 8} itens críticos
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
         </div>
+      </div>
+
+      {/* Histórico detalhado de Retiradas / Movimentações (largura total) */}
+      <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm overflow-hidden dark:border-border dark:bg-card">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between mb-5">
+          <div className="min-w-0">
+            <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 dark:text-foreground">
+              <ArrowRight className="w-4 h-4 text-rose-500 rotate-45 shrink-0" />
+              Retiradas e Movimentações
+            </h3>
+            <p className="text-xs font-medium text-slate-400 mt-1 dark:text-muted-foreground">
+              Acompanhe data, quem retirou, o quê e a quantidade.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            {(
+              [
+                { id: 'saidas', label: 'Retiradas' },
+                { id: 'consumo', label: 'Consumo' },
+                { id: 'exclusao', label: 'Exclusões' },
+                { id: 'todos', label: 'Tudo' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMovementFilter(tab.id)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-black transition-colors ${
+                  movementFilter === tab.id
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-muted dark:text-muted-foreground'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+            <input
+              type="text"
+              value={movementSearch}
+              onChange={(e) => setMovementSearch(e.target.value)}
+              placeholder="Filtrar item ou pessoa..."
+              className="h-9 w-full sm:w-56 min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-primary/20 dark:border-border dark:bg-muted dark:text-foreground"
+            />
+          </div>
+        </div>
+
+          {filteredWithdrawals.length === 0 ? (
+            <p className="py-8 text-center text-sm font-bold italic text-slate-400 dark:text-muted-foreground">
+              Nenhuma movimentação encontrada para este filtro.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-[10px] font-black uppercase tracking-widest text-slate-400 dark:border-border dark:text-muted-foreground">
+                    <th className="py-2.5 pr-4">Data</th>
+                    <th className="py-2.5 pr-4">Quem</th>
+                    <th className="py-2.5 pr-4">O que</th>
+                    <th className="py-2.5 text-right">Quanto</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-border">
+                  {filteredWithdrawals.slice(0, 50).map((entry, idx) => {
+                    const dt = entry.data
+                      ? new Date(entry.data).toLocaleString('pt-BR', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: '2-digit',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })
+                      : '-';
+                    const isOut = entry.tipo === 'consumo' || entry.tipo === 'exclusao';
+                    const qtyLabel = entry.tipo === 'entrada'
+                      ? `+${entry.quantidade}`
+                      : entry.tipo === 'consumo'
+                        ? `-${entry.quantidade}`
+                        : entry.tipo === 'exclusao'
+                          ? `-${entry.quantidade} (excluído)`
+                          : `${entry.quantidade} (ajuste)`;
+
+                    return (
+                      <tr key={`${entry.data}-${entry.item}-${idx}`} className="hover:bg-slate-50/70 dark:hover:bg-muted/30">
+                        <td className="py-3 pr-4 whitespace-nowrap tabular-nums font-semibold text-slate-500 dark:text-muted-foreground">
+                          {dt}
+                        </td>
+                        <td className="py-3 pr-4 whitespace-nowrap font-bold text-slate-700 dark:text-foreground">
+                          {entry.usuarioNome || 'Não identificado'}
+                        </td>
+                        <td className="py-3 pr-4 min-w-[180px]">
+                          <span className="font-bold text-slate-800 dark:text-foreground">{entry.item}</span>
+                          {entry.comodo && (
+                            <span className="ml-2 text-[11px] font-medium text-slate-400 dark:text-muted-foreground">
+                              · {entry.comodo}
+                            </span>
+                          )}
+                        </td>
+                        <td className={`py-3 text-right font-black whitespace-nowrap tabular-nums ${
+                          isOut
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : entry.tipo === 'entrada'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
+                        }`}>
+                          {qtyLabel}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </div>
+
+      {/* Linha do Tempo (retraída por padrão, após Retiradas e Movimentações) */}
+      <div className="bg-white rounded-[32px] p-6 border border-slate-100 shadow-sm dark:border-border dark:bg-card">
+        <button
+          type="button"
+          onClick={() => setIsTimelineOpen((prev) => !prev)}
+          className="flex w-full items-center justify-between gap-3 text-left"
+        >
+          <h3 className="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center gap-2 dark:text-foreground">
+            <History className="w-4 h-4 text-slate-400 dark:text-muted-foreground" />
+            Linha do Tempo
+          </h3>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-black text-slate-500 dark:bg-muted dark:text-muted-foreground">
+              {visibleHistory.length}
+            </span>
+            {isTimelineOpen ? (
+              <ChevronUp className="h-5 w-5 text-slate-400" />
+            ) : (
+              <ChevronDown className="h-5 w-5 text-slate-400" />
+            )}
+          </div>
+        </button>
+
+        {isTimelineOpen && (
+          <div className="mt-6 max-h-[420px] overflow-y-auto pr-2">
+            <div className="space-y-4">
+              {visibleHistory.slice(0, 30).map((item, idx) => {
+                const isConsumo = item.tipo === 'consumo';
+                const isExclusao = item.tipo === 'exclusao';
+                const isAjuste = item.tipo === 'ajuste';
+
+                let dataFormatada = 'Agora';
+                if (item.data) {
+                  const d = new Date(item.data);
+                  const today = new Date();
+                  const isToday = d.getDate() === today.getDate() && d.getMonth() === today.getMonth() && d.getFullYear() === today.getFullYear();
+                  dataFormatada = isToday
+                    ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+                    : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                }
+
+                let colorClass = 'bg-emerald-50 text-emerald-600 border-emerald-100';
+                let label = `Entrada em ${item.comodo}`;
+                let sign = '+';
+
+                if (isConsumo) {
+                  colorClass = 'bg-rose-50 text-rose-600 border-rose-100';
+                  label = `Saída de ${item.comodo}`;
+                  sign = '-';
+                } else if (isExclusao) {
+                  colorClass = 'bg-slate-50 text-slate-500 border-slate-200 dark:bg-muted dark:text-muted-foreground dark:border-border';
+                  label = 'Removido';
+                  sign = '';
+                } else if (isAjuste) {
+                  colorClass = 'bg-amber-50 text-amber-600 border-amber-100';
+                  label = 'Atualizado';
+                  sign = '';
+                }
+
+                return (
+                  <div key={idx} className="relative pl-6 pb-4 border-l border-slate-100 last:pb-0 dark:border-border">
+                    <div className={`absolute -left-[7px] top-1 w-3.5 h-3.5 rounded-full border-2 border-white flex items-center justify-center dark:border-card ${colorClass.split(' ')[0]}`}>
+                      <div className={`w-1 h-1 rounded-full ${colorClass.split(' ')[1].replace('text-', 'bg-')}`} />
+                    </div>
+                    <div className="flex flex-col gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-700 text-xs truncate dark:text-foreground">{item.item}</span>
+                        <span className="text-xs text-slate-300 font-black tabular-nums dark:text-muted-foreground">{dataFormatada}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-slate-400 font-bold uppercase tracking-tight dark:text-muted-foreground">
+                          {label}{item.usuarioNome ? ` · ${item.usuarioNome}` : ''}
+                        </span>
+                        <span className={`text-xs font-black tabular-nums ${colorClass.split(' ')[1]}`}>
+                          {sign}{item.quantidade}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              {visibleHistory.length === 0 && (
+                <p className="text-slate-300 text-center py-10 italic text-sm font-bold dark:text-muted-foreground">Sem atividades registradas.</p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </motion.div>
   );
