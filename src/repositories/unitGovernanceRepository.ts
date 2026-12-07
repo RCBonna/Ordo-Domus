@@ -160,3 +160,67 @@ export async function getOrRegenerateInviteCode(
     isDedicatedCode: false,
   };
 }
+
+export interface SendUnitInviteEmailParams {
+  unidadeId: string;
+  nomeConvidado: string;
+  emailConvidado: string;
+  appUrl: string;
+}
+
+export interface SendUnitInviteEmailResult {
+  ok: boolean;
+  inviteUrl?: string;
+  resendNotConfigured?: boolean;
+  errorMessage?: string;
+}
+
+export async function sendUnitInviteEmail({
+  unidadeId,
+  nomeConvidado,
+  emailConvidado,
+  appUrl,
+}: SendUnitInviteEmailParams): Promise<SendUnitInviteEmailResult> {
+  const { data, error } = await supabase.functions.invoke('send-unit-invite', {
+    body: {
+      unidadeId,
+      nomeConvidado: nomeConvidado.trim(),
+      emailConvidado: emailConvidado.trim().toLowerCase(),
+      appUrl: appUrl.trim(),
+    },
+  });
+
+  if (error) {
+    const context = (error as { context?: Response }).context;
+    if (context && typeof context.json === 'function') {
+      try {
+        const payload = (await context.json()) as {
+          error?: string;
+          code?: string;
+          inviteUrl?: string;
+        };
+        if (payload.code === 'RESEND_NOT_CONFIGURED') {
+          return {
+            ok: false,
+            inviteUrl: payload.inviteUrl,
+            resendNotConfigured: true,
+            errorMessage: payload.error || 'Envio automático ainda não configurado no servidor (RESEND_API_KEY ausente).',
+          };
+        }
+        if (payload.error) {
+          throw new Error(payload.error);
+        }
+      } catch (parseErr) {
+        if (parseErr instanceof Error && parseErr.message !== error.message) {
+          throw parseErr;
+        }
+      }
+    }
+    throw new Error(error.message || 'Não foi possível enviar o convite por e-mail.');
+  }
+
+  return {
+    ok: true,
+    inviteUrl: (data as { inviteUrl?: string } | null)?.inviteUrl,
+  };
+}

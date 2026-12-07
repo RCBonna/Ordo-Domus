@@ -1,5 +1,10 @@
 # Resumo Diario
 
+## 2026-12-07
+
+- Adicionado envio automático de convite por e-mail no painel da unidade (`src/components/AdminPanel.tsx` + Edge Function `supabase/functions/send-unit-invite/index.ts`), com campo editável para o link do sistema (padrão `https://www.scientiam.app.br/`), nome e e-mail do convidado, geração automática de link `?convite=<codigo>` e fallback `mailto:` caso `RESEND_API_KEY` não esteja configurada.
+- Adicionada captura automática do parâmetro `?convite=` no carregamento/login (`src/lib/inviteLink.ts`, `src/components/AuthOverlay.tsx` e `src/components/Onboarding.tsx`), preenchendo o código de convite para o usuário apenas solicitar acesso e aguardar aprovação do administrador.
+
 ## 2026-12-04
 
 - Exibida discretamente a versão do aplicativo (`APP_VALIDATION_VERSION`) no rodapé da tela de login em `src/components/AuthOverlay.tsx`.

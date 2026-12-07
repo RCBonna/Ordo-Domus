@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Loader2, Plus, LogIn, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { getErrorMessage } from '../lib/utils';
 import { logger } from '../lib/logger';
+import { captureInviteCodeFromLocation, clearPendingInviteCode } from '../lib/inviteLink';
 import { createUnitWithAdmin, requestUnitAccessByInvite } from '../repositories/unitGovernanceRepository';
 import { notifyNewInviteAccess } from '../repositories/notificationRepository';
 
@@ -22,7 +23,8 @@ export default function Onboarding({ onSuccess }: OnboardingProps) {
   const [nomeUnidade, setNomeUnidade] = useState('');
 
   // States para Entrar
-  const [codigoUnidade, setCodigoUnidade] = useState('');
+  const [inviteFromLink] = useState<string>(() => captureInviteCodeFromLocation() || '');
+  const [codigoUnidade, setCodigoUnidade] = useState<string>(() => inviteFromLink);
 
   const handleCriarUnidade = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,6 +64,7 @@ export default function Onboarding({ onSuccess }: OnboardingProps) {
       void notifyNewInviteAccess(nomeExibicao);
 
       setMessage({ type: 'success', text: 'Solicitação enviada! O administrador da unidade precisa aprovar seu acesso.' });
+      clearPendingInviteCode();
       setCodigoUnidade('');
       setTimeout(() => onSuccess(), 1800);
     } catch (err: unknown) {
@@ -156,6 +159,11 @@ export default function Onboarding({ onSuccess }: OnboardingProps) {
                   disabled={loading}
                   required
                 />
+                {inviteFromLink && codigoUnidade === inviteFromLink && (
+                  <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                    Código preenchido automaticamente pelo link de convite. Informe seu nome acima e clique em Solicitar Acesso.
+                  </p>
+                )}
               </div>
               <Button type="submit" variant="secondary" disabled={loading} className="w-full rounded-xl">
                 {loading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}

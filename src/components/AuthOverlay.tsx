@@ -1,9 +1,11 @@
 import { motion } from 'motion/react';
 import { Package } from 'lucide-react';
 import { APP_VALIDATION_VERSION } from '../lib/appVersion';
+import { captureInviteCodeFromLocation } from '../lib/inviteLink';
 import Auth from './Auth';
 
 export function AuthOverlay() {
+  const hasInviteCode = Boolean(captureInviteCodeFromLocation());
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-md dark:bg-black/60" />
@@ -19,6 +21,11 @@ export function AuthOverlay() {
             </div>
             <h2 className="text-2xl font-black text-slate-900 dark:text-foreground">Bem-vindo ao Ordo</h2>
             <p className="text-slate-400 text-sm font-medium mt-1 dark:text-muted-foreground">Sua casa em ordem, sem esforço</p>
+            {hasInviteCode && (
+              <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-center text-xs font-semibold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
+                Convite detectado: crie sua conta ou entre para solicitar acesso.
+              </p>
+            )}
           </div>
           <Auth />
           <p
