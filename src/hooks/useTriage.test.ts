@@ -1,4 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../lib/supabaseClient', () => ({
+  supabase: {},
+}));
+
 import { formatTriageItemNameWithBrand, resolveTriageDraftWithHeader } from './useTriage';
 import type { ReceiptTriageDraft } from '../types/domain';
 
