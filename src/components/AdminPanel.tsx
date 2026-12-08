@@ -227,12 +227,12 @@ export default function AdminPanel({ unidadeId, papel, unidadeNome }: Props) {
       '',
       `Você foi convidado(a) para acessar a unidade "${unitLabel}" no Ordo Domus.`,
       '',
-      '1. Acesse o link abaixo para criar sua conta ou entrar:',
+      '1. Acesse o link abaixo e selecione a opção "Criar Conta" para cadastrar seu e-mail e criar uma senha (ou use "Entrar" se já tiver conta):',
       inviteUrl,
       '',
-      `2. Caso precise colar manualmente, o código de convite é: ${codigoConvite}`,
+      `2. Na tela seguinte, informe seu nome e clique em "Solicitar Acesso" (o código já virá preenchido: ${codigoConvite}).`,
       '',
-      '3. Após solicitar acesso, aguarde a autorização do Administrador da unidade.',
+      '3. Aguarde a autorização do Administrador da unidade.',
     ].join('\n');
     return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
   };

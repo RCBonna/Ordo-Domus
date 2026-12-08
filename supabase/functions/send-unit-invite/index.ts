@@ -170,13 +170,13 @@ Deno.serve(async (req: Request) => {
     "",
     `Você foi convidado(a) para acessar a unidade "${unidadeNome}" no Ordo Domus.`,
     "",
-    `1. Acesse o link abaixo para criar sua conta ou entrar:`,
+    `1. Acesse o link abaixo e selecione primeiro a opção "Criar Conta" para cadastrar seu e-mail e criar uma senha (se você já tiver conta, use "Entrar"):`,
     inviteUrl,
     "",
-    `2. Após entrar, confirme a solicitação com o código de convite (já preenchido pelo link):`,
+    `2. Na tela seguinte, informe seu nome e clique em "Solicitar Acesso" (o código de convite já será preenchido automaticamente):`,
     codigoConvite,
     "",
-    `3. Seu acesso ficará aguardando a autorização do Administrador da unidade.`,
+    `3. Após enviar a solicitação, aguarde a autorização do Administrador da unidade.`,
   ].join("\n");
 
   const html = `
@@ -194,9 +194,14 @@ Deno.serve(async (req: Request) => {
         <p style="margin:0 0 6px 0;font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase">Código de Convite</p>
         <p style="margin:0;font-family:monospace;font-size:13px;color:#0f172a;word-break:break-all">${escapeHtml(codigoConvite)}</p>
       </div>
-      <p style="margin:0 0 12px 0;font-size:12px;color:#475569;line-height:1.5">
-        Ao clicar no link acima e criar sua conta (ou entrar), o código será preenchido automaticamente para você solicitar acesso. Em seguida, seu cadastro aguardará a autorização do Administrador da unidade.
-      </p>
+      <div style="font-size:13px;color:#334155;line-height:1.6;margin:0 0 14px 0">
+        <p style="margin:0 0 6px 0;font-weight:700;color:#0f172a">Como acessar:</p>
+        <ol style="margin:0;padding-left:18px">
+          <li>Clique em <strong>Acessar Ordo Domus</strong> e, na opção <strong>"Criar Conta"</strong> (já selecionada no link), cadastre seu e-mail e crie uma senha. <em>(Se já tiver cadastro, clique em "Entrar").</em></li>
+          <li>Na tela seguinte, informe seu nome e clique em <strong>"Solicitar Acesso"</strong> — o código acima já virá preenchido automaticamente.</li>
+          <li>Aguarde a autorização do Administrador da unidade para começar a usar.</li>
+        </ol>
+      </div>
       <p style="margin:0;font-size:11px;color:#94a3b8;word-break:break-all">
         Link direto: ${escapeHtml(inviteUrl)}
       </p>

@@ -1,5 +1,10 @@
 # Resumo Diario
 
+## 2026-12-08
+
+- Melhorada a mensagem do e-mail de convite (`supabase/functions/send-unit-invite/index.ts` e fallback `mailto:` em `src/components/AdminPanel.tsx`) orientando o novo integrante a usar primeiro a opção **"Criar Conta"** (e-mail + senha) antes de solicitar acesso.
+- Ajustado `src/components/Auth.tsx` (e mensagem em `src/components/AuthOverlay.tsx`) para abrir automaticamente na aba **"Criar Conta"** quando o usuário acessa via link com `?convite=`.
+
 ## 2026-12-07
 
 - Adicionado envio automático de convite por e-mail no painel da unidade (`src/components/AdminPanel.tsx` + Edge Function `supabase/functions/send-unit-invite/index.ts`), com campo editável para o link do sistema (padrão `https://www.scientiam.app.br/`), nome e e-mail do convidado, geração automática de link `?convite=<codigo>` e fallback `mailto:` caso `RESEND_API_KEY` não esteja configurada.

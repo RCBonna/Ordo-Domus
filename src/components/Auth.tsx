@@ -5,12 +5,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Loader2, Eye, EyeOff, AlertCircle, CheckCircle2 } from 'lucide-react'
 import { logger } from '../lib/logger'
+import { captureInviteCodeFromLocation } from '../lib/inviteLink'
 
 export default function Auth() {
   const [loading, setLoading] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [isLogin, setIsLogin] = useState(true)
+  const [isLogin, setIsLogin] = useState(() => !captureInviteCodeFromLocation())
   const [showPassword, setShowPassword] = useState(false)
   const [message, setMessage] = useState<{ type: 'error' | 'success', text: string } | null>(null)
 

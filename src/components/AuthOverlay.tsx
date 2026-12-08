@@ -23,7 +23,7 @@ export function AuthOverlay() {
             <p className="text-slate-400 text-sm font-medium mt-1 dark:text-muted-foreground">Sua casa em ordem, sem esforço</p>
             {hasInviteCode && (
               <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-center text-xs font-semibold text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-300">
-                Convite detectado: crie sua conta ou entre para solicitar acesso.
+                Convite detectado: crie sua conta abaixo (ou clique em Entrar se já tiver cadastro) para solicitar acesso.
               </p>
             )}
           </div>
