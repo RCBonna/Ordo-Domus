@@ -2,6 +2,8 @@
 
 ## 2026-12-08
 
+- Simplificado o `Onboarding.tsx` quando o usuário entra via link de convite (`?convite=`): exibe um card único focado em **Solicitar acesso à unidade** com o campo **Seu nome** dentro do mesmo formulário, botão primário **Solicitar Acesso** destacado, validação visível caso o nome não seja preenchido (em vez de retorno silencioso) e **Criar minha Unidade** recolhido por padrão.
+
 - Melhorada a mensagem do e-mail de convite (`supabase/functions/send-unit-invite/index.ts` e fallback `mailto:` em `src/components/AdminPanel.tsx`) orientando o novo integrante a usar primeiro a opção **"Criar Conta"** (e-mail + senha) antes de solicitar acesso.
 - Ajustado `src/components/Auth.tsx` (e mensagem em `src/components/AuthOverlay.tsx`) para abrir automaticamente na aba **"Criar Conta"** quando o usuário acessa via link com `?convite=`.
 
