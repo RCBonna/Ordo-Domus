@@ -1,4 +1,3 @@
-import { motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { 
   Edit2, Trash2, X, Save, Box, MinusCircle, Loader2,
@@ -56,35 +55,11 @@ export function InventoryCard({
   }
 
   return (
-    <motion.div 
-      layout
-      key={item.id} 
-      whileHover={isEditing ? {} : { y: -5 }}
-      className={`group relative bg-white p-6 rounded-[28px] shadow-sm hover:shadow-xl hover:shadow-slate-200/50 border transition-all cursor-default dark:hover:shadow-black/30 ${isSaving ? 'pointer-events-auto' : ''} ${cardStyle}`}
+    <div
+      className={`group relative bg-white p-5 sm:p-6 rounded-3xl sm:rounded-[28px] shadow-sm md:hover:-translate-y-0.5 md:hover:shadow-xl md:hover:shadow-slate-200/50 border transition-all cursor-default dark:md:hover:shadow-black/30 ${isSaving ? 'pointer-events-auto' : ''} ${cardStyle}`}
     >
-      {/* Ações (Edit/Delete) - visíveis sempre no mobile, e no hover em telas maiores */}
-      {canModify && !isEditing && !isConsumoMode && (
-        <div className="absolute top-4 right-4 flex gap-1 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity z-10">
-          <button 
-            onClick={() => onEdit(item)}
-            disabled={isAnyItemSaving}
-            className="p-2 bg-slate-100 hover:bg-primary/10 text-slate-400 hover:text-primary rounded-xl transition-colors dark:bg-muted dark:text-muted-foreground dark:hover:bg-accent"
-            title="Editar item"
-          >
-            <Edit2 className="w-4 h-4" />
-          </button>
-          <button 
-            onClick={() => onDelete(item.id)}
-            disabled={isAnyItemSaving}
-            className="p-2 bg-slate-100 hover:bg-destructive/10 text-slate-400 hover:text-destructive rounded-xl transition-colors dark:bg-muted dark:text-muted-foreground dark:hover:bg-destructive/15"
-            title="Excluir item"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
-        </div>
-      )}
 
-      {isEditing ? (
+      {isEditing && editingItemData ? (
         <div className="space-y-4">
           <div className="flex justify-between items-center mb-2">
             <span className="text-[10px] font-black text-primary uppercase tracking-widest">Modo Edição</span>
@@ -105,7 +80,7 @@ export function InventoryCard({
               disabled={isSaving}
               value={editingItemData.nome || ''}
               onChange={(e) => setEditingItemData({...editingItemData, nome: e.target.value})}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
+              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-base sm:text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
               placeholder="Nome do item"
             />
             <input 
@@ -113,7 +88,7 @@ export function InventoryCard({
               disabled={isSaving}
               value={editingItemData.categoria || ''}
               onChange={(e) => setEditingItemData({...editingItemData, categoria: e.target.value})}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-100 rounded-xl font-bold text-primary/60 uppercase text-[10px] tracking-widest focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted"
+              className="w-full px-3 py-2.5 bg-slate-50 border border-slate-100 rounded-xl font-bold text-primary/70 uppercase text-base sm:text-xs tracking-wider focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted"
               placeholder="Categoria"
             />
             <div className="flex items-center gap-3">
@@ -124,7 +99,7 @@ export function InventoryCard({
                   disabled={isSaving}
                   value={editingItemData.comodo || ''}
                   onChange={(e) => setEditingItemData({...editingItemData, comodo: e.target.value})}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-base sm:text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
                   placeholder="Ex: Cozinha"
                 />
               </div>
@@ -135,7 +110,7 @@ export function InventoryCard({
                     type="button"
                     disabled={isSaving}
                     onClick={() => setEditingItemData({...editingItemData, quantidade: Math.max(0, (editingItemData.quantidade || 0) - 1)})}
-                    className="px-3 py-2 text-slate-400 hover:text-primary hover:bg-primary/10 transition-colors font-black disabled:cursor-not-allowed disabled:opacity-40 dark:text-muted-foreground"
+                    className="min-h-10 min-w-10 px-3 py-2 text-slate-400 hover:text-primary hover:bg-primary/10 transition-colors font-black disabled:cursor-not-allowed disabled:opacity-40 dark:text-muted-foreground"
                   >
                     -
                   </button>
@@ -145,13 +120,13 @@ export function InventoryCard({
                     disabled={isSaving}
                     value={editingItemData.quantidade}
                     onChange={(e) => setEditingItemData({...editingItemData, quantidade: Math.max(0, Number(e.target.value))})}
-                    className="w-full py-2 bg-transparent font-bold text-slate-800 text-sm text-center outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none dark:text-foreground"
+                    className="w-full py-2 bg-transparent font-bold text-slate-800 text-base sm:text-sm text-center outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none dark:text-foreground"
                   />
                   <button 
                     type="button"
                     disabled={isSaving}
                     onClick={() => setEditingItemData({...editingItemData, quantidade: (editingItemData.quantidade || 0) + 1})}
-                    className="px-3 py-2 text-slate-400 hover:text-primary hover:bg-primary/10 transition-colors font-black disabled:cursor-not-allowed disabled:opacity-40 dark:text-muted-foreground"
+                    className="min-h-10 min-w-10 px-3 py-2 text-slate-400 hover:text-primary hover:bg-primary/10 transition-colors font-black disabled:cursor-not-allowed disabled:opacity-40 dark:text-muted-foreground"
                   >
                     +
                   </button>
@@ -167,7 +142,7 @@ export function InventoryCard({
                   disabled={isSaving}
                   value={editingItemData.armario || ''}
                   onChange={(e) => setEditingItemData({...editingItemData, armario: e.target.value})}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-base sm:text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
                   placeholder="Local exato"
                 />
               </div>
@@ -178,7 +153,7 @@ export function InventoryCard({
                   disabled={isSaving}
                   value={editingItemData.caixa || ''}
                   onChange={(e) => setEditingItemData({...editingItemData, caixa: e.target.value})}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
+                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-base sm:text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
                   placeholder="Identificador"
                 />
               </div>
@@ -191,7 +166,7 @@ export function InventoryCard({
                 disabled={isSaving}
                 value={editingItemData.validade || ''}
                 onChange={(e) => setEditingItemData({...editingItemData, validade: e.target.value})}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
+                className="w-full px-3 py-2.5 bg-slate-50 border border-slate-100 rounded-xl font-bold text-slate-800 text-base sm:text-sm focus:ring-2 focus:ring-primary/20 outline-none dark:border-border dark:bg-muted dark:text-foreground"
                 placeholder="Ex: 12/2026"
               />
             </div>
@@ -208,39 +183,62 @@ export function InventoryCard({
         </div>
       ) : (
         <>
-          <div className="flex justify-between items-start mb-4">
-            <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center group-hover:bg-primary/10 transition-colors dark:bg-muted">
+          <div className="flex justify-between items-start gap-3 mb-4">
+            <div className="w-12 h-12 shrink-0 bg-slate-50 rounded-2xl flex items-center justify-center group-hover:bg-primary/10 transition-colors dark:bg-muted">
               <Box className="w-6 h-6 text-slate-300 group-hover:text-primary transition-colors dark:text-muted-foreground" />
             </div>
-            <div className="flex flex-col items-end gap-1">
-              <p className="text-[10px] font-black text-slate-300 uppercase tracking-tighter mr-1 dark:text-muted-foreground">QTD</p>
-              <div className="flex items-center gap-3">
-                {isConsumoMode && (
-                  <motion.button 
-                    whileHover={{ scale: 1.05, backgroundColor: "#fff5f5" }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={() => onConsume(item)}
-                    disabled={isAnyItemSaving}
-                    className="w-10 h-10 bg-white text-rose-500 rounded-2xl flex items-center justify-center border border-rose-100 shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900/60 dark:bg-card dark:text-rose-300"
-                    title="Subtrair 1 unidade"
+            <div className="flex items-center gap-2.5">
+              <div className="flex flex-col items-end gap-1">
+                <p className="text-[10px] font-black text-slate-300 uppercase tracking-tighter mr-1 dark:text-muted-foreground">QTD</p>
+                <div className="flex items-center gap-2">
+                  {isConsumoMode && (
+                    <button 
+                      type="button"
+                      onClick={() => onConsume(item)}
+                      disabled={isAnyItemSaving}
+                      className="w-11 h-11 sm:w-10 sm:h-10 touch-manipulation bg-white text-rose-500 rounded-2xl flex items-center justify-center border border-rose-100 shadow-sm transition-transform active:scale-95 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900/60 dark:bg-card dark:text-rose-300"
+                      title="Subtrair 1 unidade"
+                      aria-label="Subtrair 1 unidade"
+                    >
+                      <MinusCircle className="w-5 h-5" />
+                    </button>
+                  )}
+                  <div 
+                    className={`w-10 h-10 rounded-2xl flex items-center justify-center font-black text-lg shadow-lg transition-transform ${
+                      isZeroQuantity
+                        ? 'bg-rose-600 text-white ring-4 ring-rose-100 shadow-rose-100 dark:bg-rose-500 dark:text-white dark:ring-rose-950/60 dark:shadow-black/20'
+                        : 'bg-sky-100 text-sky-950 ring-1 ring-sky-200 shadow-sky-100 dark:bg-sky-300 dark:text-slate-950 dark:ring-sky-200 dark:shadow-black/20'
+                    }`}
+                    title={isZeroQuantity ? 'Local zerado' : 'Quantidade disponível'}
                   >
-                    <MinusCircle className="w-5 h-5" />
-                  </motion.button>
-                )}
-                <motion.div 
-                  key={item.quantidade}
-                  initial={{ scale: 1.1 }}
-                  animate={{ scale: 1 }}
-                  className={`w-10 h-10 rounded-2xl flex items-center justify-center font-black text-lg shadow-lg ${
-                    isZeroQuantity
-                      ? 'bg-rose-600 text-white ring-4 ring-rose-100 shadow-rose-100 dark:bg-rose-500 dark:text-white dark:ring-rose-950/60 dark:shadow-black/20'
-                      : 'bg-sky-100 text-sky-950 ring-1 ring-sky-200 shadow-sky-100 dark:bg-sky-300 dark:text-slate-950 dark:ring-sky-200 dark:shadow-black/20'
-                  }`}
-                  title={isZeroQuantity ? 'Local zerado' : 'Quantidade disponível'}
-                >
-                  {item.quantidade}
-                </motion.div>
+                    {item.quantidade}
+                  </div>
+                </div>
               </div>
+              {canModify && !isConsumoMode && (
+                <div className="flex items-center gap-1.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(item)}
+                    disabled={isAnyItemSaving}
+                    className="flex h-10 w-10 sm:h-8 sm:w-8 touch-manipulation items-center justify-center bg-slate-100 hover:bg-primary/10 text-slate-500 hover:text-primary rounded-xl transition-colors dark:bg-muted dark:text-muted-foreground dark:hover:bg-accent"
+                    title="Editar item"
+                    aria-label="Editar item"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(item.id)}
+                    disabled={isAnyItemSaving}
+                    className="flex h-10 w-10 sm:h-8 sm:w-8 touch-manipulation items-center justify-center bg-slate-100 hover:bg-destructive/10 text-slate-500 hover:text-destructive rounded-xl transition-colors dark:bg-muted dark:text-muted-foreground dark:hover:bg-destructive/15"
+                    title="Excluir item"
+                    aria-label="Excluir item"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
             </div>
           </div>
           
@@ -305,6 +303,6 @@ export function InventoryCard({
           </div>
         </>
       )}
-    </motion.div>
+    </div>
   );
 }

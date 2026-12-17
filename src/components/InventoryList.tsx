@@ -1,10 +1,10 @@
-import { motion, AnimatePresence } from 'motion/react';
+import { m, AnimatePresence } from 'motion/react';
 import { Search, ChevronLeft, ChevronRight, Filter, Table as TableIcon, X, PackagePlus, ShoppingCart } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InventoryCard } from './InventoryCard';
-import { formatarTexto } from '@/src/lib/utils';
+import { formatarTexto } from '@/lib/utils';
 import type { EditableInventoryItem, InventoryExpiryFilter, InventoryItem } from '../types/domain';
 
 interface InventoryListProps {
@@ -94,7 +94,7 @@ export function InventoryList({
   }, {});
 
   return (
-    <motion.div 
+    <m.div 
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.18 }}
@@ -322,6 +322,6 @@ export function InventoryList({
           </div>
         </div>
       )}
-    </motion.div>
+    </m.div>
   );
 }

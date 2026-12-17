@@ -7,10 +7,44 @@ import { cancelManualShoppingItem, createManualShoppingItem, fetchManualShopping
 import { completeManualShoppingItemWithInventory } from '../services/shoppingService';
 import type { CompleteManualShoppingItemForm, HistoryItem, ManualShoppingItem, ShoppingListItem, ZeroStockLocation } from '../types/domain';
 
+const getOfflineShoppingCacheKey = (unidadeId: string) => `ordo_domus_shopping_cache_${unidadeId}`;
+
+interface OfflineShoppingSnapshot {
+  shoppingItems: ShoppingListItem[];
+  manualShoppingItems: ManualShoppingItem[];
+  zeroStockLocations: ZeroStockLocation[];
+}
+
+function readOfflineShoppingSnapshot(unidadeId?: string): OfflineShoppingSnapshot | null {
+  if (!unidadeId || typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(getOfflineShoppingCacheKey(unidadeId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<OfflineShoppingSnapshot>;
+    return {
+      shoppingItems: Array.isArray(parsed.shoppingItems) ? parsed.shoppingItems : [],
+      manualShoppingItems: Array.isArray(parsed.manualShoppingItems) ? parsed.manualShoppingItems : [],
+      zeroStockLocations: Array.isArray(parsed.zeroStockLocations) ? parsed.zeroStockLocations : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeOfflineShoppingSnapshot(unidadeId: string, snapshot: OfflineShoppingSnapshot) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(getOfflineShoppingCacheKey(unidadeId), JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 export function useShoppingList(unidadeId: string | undefined, enabled: boolean, onActionRecorded?: (item: HistoryItem) => void) {
-  const [shoppingItems, setShoppingItems] = useState<ShoppingListItem[]>([]);
-  const [manualShoppingItems, setManualShoppingItems] = useState<ManualShoppingItem[]>([]);
-  const [zeroStockLocations, setZeroStockLocations] = useState<ZeroStockLocation[]>([]);
+  const cached = readOfflineShoppingSnapshot(unidadeId);
+  const [shoppingItems, setShoppingItems] = useState<ShoppingListItem[]>(() => cached?.shoppingItems ?? []);
+  const [manualShoppingItems, setManualShoppingItems] = useState<ManualShoppingItem[]>(() => cached?.manualShoppingItems ?? []);
+  const [zeroStockLocations, setZeroStockLocations] = useState<ZeroStockLocation[]>(() => cached?.zeroStockLocations ?? []);
   const [isShoppingListLoading, setIsShoppingListLoading] = useState(false);
   const [isSavingManualItem, setIsSavingManualItem] = useState(false);
   const [isCompletingManualItemId, setIsCompletingManualItemId] = useState<string | null>(null);
@@ -19,20 +53,37 @@ export function useShoppingList(unidadeId: string | undefined, enabled: boolean,
     if (!unidadeId) return;
 
     setIsShoppingListLoading(true);
+    let nextShoppingItems = shoppingItems;
+    let nextZeroStock = zeroStockLocations;
+    let nextManualItems = manualShoppingItems;
+    let anyLoaded = false;
+
     try {
       const result = await fetchShoppingSuggestions(unidadeId);
+      nextShoppingItems = result.items;
+      nextZeroStock = result.zeroStockLocations;
       setShoppingItems(result.items);
       setZeroStockLocations(result.zeroStockLocations);
+      anyLoaded = true;
     } catch {
-      logger.warn('Falha ao carregar lista de compras.');
+      logger.warn('Falha ao carregar lista de compras; mantendo cache offline local.');
     }
 
     try {
       const manualItems = await fetchManualShoppingItems(unidadeId);
+      nextManualItems = manualItems;
       setManualShoppingItems(manualItems);
+      anyLoaded = true;
     } catch {
-      logger.warn('Itens manuais da lista de compras indisponiveis.');
+      logger.warn('Itens manuais da lista de compras indisponiveis; mantendo cache offline local.');
     } finally {
+      if (anyLoaded) {
+        writeOfflineShoppingSnapshot(unidadeId, {
+          shoppingItems: nextShoppingItems,
+          manualShoppingItems: nextManualItems,
+          zeroStockLocations: nextZeroStock,
+        });
+      }
       setIsShoppingListLoading(false);
     }
   };

@@ -1,4 +1,5 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, m } from 'motion/react';
 import { X } from 'lucide-react';
 import AdminPanel from './AdminPanel';
 import { UnitSettingsPanel } from './UnitSettingsPanel';
@@ -26,24 +27,24 @@ export function AdminAccessModal({
   resolvedTheme,
   onThemePreferenceChange,
 }: AdminAccessModalProps) {
-  return (
+  const content = (
     <AnimatePresence>
       {isOpen && unidadeAtiva && (
-        <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto p-4 sm:items-center">
-          <motion.div
+        <div className="fixed inset-0 z-[110] flex items-start justify-center overflow-y-auto overscroll-contain p-2 sm:p-4 sm:items-center">
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
             className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm dark:bg-black/70"
           />
-          <motion.div
+          <m.div
             initial={{ opacity: 0, scale: 0.95, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            className="relative z-10 flex max-h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-[40px] border border-slate-200 bg-white shadow-2xl dark:border-border dark:bg-card"
+            className="relative z-10 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-3xl sm:rounded-[40px] border border-slate-200 bg-white shadow-2xl dark:border-border dark:bg-card"
           >
-            <div className="absolute top-8 right-8 z-20">
+            <div className="absolute top-4 right-4 sm:top-8 sm:right-8 z-20">
               <Button
                 variant="ghost"
                 size="icon"
@@ -56,7 +57,7 @@ export function AdminAccessModal({
             </div>
 
             <ScrollArea className="min-h-0 flex-1 overflow-y-auto">
-              <div className="space-y-10 p-6 pr-8 sm:p-10 sm:pr-12">
+              <div className="space-y-8 sm:space-y-10 p-4 sm:p-10 sm:pr-12">
                 <UnitSettingsPanel
                   unidadeId={unidadeAtiva.id}
                   unidadeNome={unidadeAtiva.nome}
@@ -70,9 +71,12 @@ export function AdminAccessModal({
                 <AdminPanel unidadeId={unidadeAtiva.id} papel={unidadeAtiva.papel} unidadeNome={unidadeAtiva.nome} />
               </div>
             </ScrollArea>
-          </motion.div>
+          </m.div>
         </div>
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') return content;
+  return createPortal(content, document.body);
 }

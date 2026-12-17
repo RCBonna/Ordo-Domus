@@ -1,3 +1,5 @@
+import { buildCorsHeaders } from "../_shared/cors.ts";
+
 interface SendUnitInviteBody {
   unidadeId?: string;
   nomeConvidado?: string;
@@ -6,33 +8,6 @@ interface SendUnitInviteBody {
 }
 
 const DEFAULT_APP_URL = "https://www.scientiam.app.br/";
-
-const DEFAULT_ALLOWED_ORIGINS = [
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-  "http://localhost:3000",
-  "http://127.0.0.1:3000",
-  "https://ordo-domus.vercel.app",
-  "https://www.scientiam.app.br",
-  "https://scientiam.app.br",
-];
-
-function getAllowedOrigins(): Set<string> {
-  const raw = Deno.env.get("ALLOWED_ORIGINS");
-  if (!raw) return new Set(DEFAULT_ALLOWED_ORIGINS);
-  return new Set(raw.split(",").map((item) => item.trim()).filter(Boolean));
-}
-
-function buildCorsHeaders(origin: string | null): Record<string, string> {
-  const allowed = getAllowedOrigins();
-  const isAllowed = origin !== null && allowed.has(origin);
-  return {
-    ...(isAllowed ? { "Access-Control-Allow-Origin": origin } : {}),
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
-  };
-}
 
 function jsonResponse(body: unknown, status: number, corsHeaders: Record<string, string>) {
   return new Response(JSON.stringify(body), {

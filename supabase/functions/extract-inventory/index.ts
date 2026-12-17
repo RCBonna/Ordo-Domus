@@ -22,13 +22,29 @@ interface GeminiCandidatePart {
   text?: string;
 }
 
+interface GeminiUsageMetadata {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  totalTokenCount?: number;
+}
+
 interface GeminiResponsePayload {
   candidates?: Array<{
     content?: {
       parts?: GeminiCandidatePart[];
     };
   }>;
+  usageMetadata?: GeminiUsageMetadata;
 }
+
+interface GeminiCallOutcome {
+  data: unknown;
+  model: string;
+  latencyMs: number;
+  usage?: GeminiUsageMetadata;
+}
+
+const GEMINI_REQUEST_TIMEOUT_MS = 22_000;
 
 interface SnapshotContextInput {
   comodo?: unknown;
@@ -221,12 +237,12 @@ async function consumeAiQuotaAtomically(
       throw createHttpError("Sessão inválida ou expirada.", 401);
     }
     if (response.status === 403 || lower.includes("acesso negado")) {
-      throw createHttpError("Acesso negado: somente administradores aprovados podem usar extração por IA.", 403);
+      throw createHttpError("Acesso negado: somente administradores ou moradores aprovados podem usar extração por IA.", 403);
     }
     throw createHttpError(`Não foi possível validar limite de uso da IA: ${raw.slice(0, 240)}`, 503);
   }
 
-  const quotaResult = (await response.json()) as { allowed?: boolean };
+  const quotaResult = (await response.json()) as { allowed?: boolean; event_id?: string };
   if (!quotaResult?.allowed) {
     const waitMinutes = Math.max(1, Math.ceil(policy.windowSeconds / 60));
     throw createHttpError(
@@ -234,15 +250,53 @@ async function consumeAiQuotaAtomically(
       429,
     );
   }
+
+  return typeof quotaResult.event_id === "string" ? quotaResult.event_id : null;
 }
 
-async function callGemini(apiKey: string, model: string, body: unknown): Promise<unknown> {
+async function recordAiTelemetry(
+  supabaseUrl: string,
+  anonKey: string,
+  authorization: string,
+  eventId: string | null,
+  outcome: GeminiCallOutcome,
+) {
+  if (!eventId) return;
+  try {
+    await fetch(`${supabaseUrl}/rest/v1/rpc/registrar_telemetria_ia`, {
+      method: "POST",
+      headers: {
+        apikey: anonKey,
+        authorization,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        p_event_id: eventId,
+        p_model_used: outcome.model,
+        p_prompt_tokens: outcome.usage?.promptTokenCount ?? null,
+        p_candidate_tokens: outcome.usage?.candidatesTokenCount ?? null,
+        p_total_tokens: outcome.usage?.totalTokenCount ?? null,
+        p_latency_ms: outcome.latencyMs,
+      }),
+      signal: AbortSignal.timeout(4_000),
+    });
+  } catch {
+    // Telemetria nao deve bloquear a resposta principal da extracao
+  }
+}
+
+async function callGemini(apiKey: string, model: string, body: unknown): Promise<GeminiCallOutcome> {
+  const startedAt = Date.now();
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS),
     },
   );
 
@@ -257,10 +311,19 @@ async function callGemini(apiKey: string, model: string, body: unknown): Promise
     throw new Error(`Resposta vazia da IA usando o modelo ${model}.`);
   }
 
-  return JSON.parse(text);
+  return {
+    data: JSON.parse(text),
+    model,
+    latencyMs: Math.max(0, Date.now() - startedAt),
+    usage: parsed.usageMetadata,
+  };
 }
 
-async function tryGeminiModels(apiKey: string, models: string[], bodyFactory: (model: string) => unknown) {
+async function tryGeminiModels(
+  apiKey: string,
+  models: string[],
+  bodyFactory: (model: string) => unknown,
+): Promise<GeminiCallOutcome> {
   let lastError: unknown;
 
   for (const model of models) {
@@ -313,15 +376,15 @@ Deno.serve(async (req: Request) => {
     assertPayload(isValidMode(mode), "Modo de extração inválido.");
     assertPayload(typeof unidadeId === "string" && unidadeId.length > 0, "unidadeId obrigatório.");
 
-    await consumeAiQuotaAtomically(supabaseUrl, anonKey, authorization, unidadeId, mode, payload);
+    const eventId = await consumeAiQuotaAtomically(supabaseUrl, anonKey, authorization, unidadeId, mode, payload);
 
     const today = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
     if (mode === "text") {
       const safeText = sanitizeUntrustedPromptText(payload.text, 4000);
-      const rawResult = await tryGeminiModels(
+      const outcome = await tryGeminiModels(
         geminiApiKey,
-        ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash-lite", "gemini-pro-latest"],
+        ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"],
         () => ({
           contents: [
             {
@@ -343,14 +406,15 @@ Deno.serve(async (req: Request) => {
         }),
       );
 
-      return jsonResponse({ result: sanitizeSingleExtractedItem(rawResult) }, 200, corsHeaders);
+      await recordAiTelemetry(supabaseUrl, anonKey, authorization, eventId, outcome);
+      return jsonResponse({ result: sanitizeSingleExtractedItem(outcome.data) }, 200, corsHeaders);
     }
 
     if (mode === "audio") {
       const cleanMimeType = normalizeMimeType(payload.mimeType);
-      const rawResult = await tryGeminiModels(
+      const outcome = await tryGeminiModels(
         geminiApiKey,
-        ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash-lite", "gemini-pro-latest"],
+        ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"],
         () => ({
           contents: [
             {
@@ -376,7 +440,8 @@ Deno.serve(async (req: Request) => {
         }),
       );
 
-      return jsonResponse({ result: sanitizeSingleExtractedItem(rawResult) }, 200, corsHeaders);
+      await recordAiTelemetry(supabaseUrl, anonKey, authorization, eventId, outcome);
+      return jsonResponse({ result: sanitizeSingleExtractedItem(outcome.data) }, 200, corsHeaders);
     }
 
     const cleanMimeType = normalizeMimeType(payload.mimeType);
@@ -391,7 +456,7 @@ Deno.serve(async (req: Request) => {
         caixa: sanitizeUntrustedPromptText(rawContext.caixa, 80),
       });
 
-      const rawResult = await tryGeminiModels(geminiApiKey, ["gemini-2.5-flash", "gemini-flash-latest"], () => ({
+      const outcome = await tryGeminiModels(geminiApiKey, ["gemini-2.5-flash", "gemini-2.5-flash-lite"], () => ({
         contents: [
           {
             role: "user",
@@ -414,10 +479,11 @@ Deno.serve(async (req: Request) => {
         },
       }));
 
-      return jsonResponse({ result: sanitizeSnapshotExtractedItems(rawResult) }, 200, corsHeaders);
+      await recordAiTelemetry(supabaseUrl, anonKey, authorization, eventId, outcome);
+      return jsonResponse({ result: sanitizeSnapshotExtractedItems(outcome.data) }, 200, corsHeaders);
     }
 
-    const rawResult = await tryGeminiModels(geminiApiKey, ["gemini-2.5-flash", "gemini-flash-latest"], () => ({
+    const outcome = await tryGeminiModels(geminiApiKey, ["gemini-2.5-flash", "gemini-2.5-flash-lite"], () => ({
       contents: [
         {
           role: "user",
@@ -440,7 +506,8 @@ Deno.serve(async (req: Request) => {
       },
     }));
 
-    return jsonResponse({ result: sanitizeReceiptExtractedItems(rawResult) }, 200, corsHeaders);
+    await recordAiTelemetry(supabaseUrl, anonKey, authorization, eventId, outcome);
+    return jsonResponse({ result: sanitizeReceiptExtractedItems(outcome.data) }, 200, corsHeaders);
   } catch (error) {
     const status = (error as HttpError)?.status || 500;
     const message = error instanceof Error ? error.message : "Erro inesperado na extração.";

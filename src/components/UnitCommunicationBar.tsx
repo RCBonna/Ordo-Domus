@@ -179,7 +179,7 @@ export function UnitCommunicationBar({
                       )}
                     </div>
                     <span className="shrink-0 text-[11px] font-semibold text-slate-400 dark:text-muted-foreground">
-                      {formatRelativeTime(entry.data)}
+                      {entry.data ? formatRelativeTime(entry.data) : 'agora'}
                     </span>
                   </li>
                 );

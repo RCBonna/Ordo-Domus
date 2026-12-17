@@ -1,5 +1,18 @@
 # Resumo Diario
 
+## 2026-12-16
+
+- Correções de mobile validadas no emulador **iPhone 17 Pro (`402 × 874` + teclado `402 × 440`)** (`docs/RELATORIO_MOBILE_IPHONE17PRO_2026-12-16.md`):
+  - Aplicado `createPortal(..., document.body)` + rolagem segura com teclado aberto (`overflow-y-auto overscroll-contain` e `z-[110]+`) em `AuthOverlay.tsx`, `BarcodeScannerModal.tsx`, `TriageModal.tsx`, `UserProfileModal.tsx`, `AdminAccessModal.tsx`, `AiConsentModal.tsx` e `ConfirmModal.tsx`.
+  - Melhorado `Auth.tsx` com `autoComplete`, `inputMode`, `enterKeyHint` e área de toque `40×40px` no botão de mostrar senha.
+  - Em `TriageModal.tsx`, fixada apenas a barra superior compacta e movidos `LOCAL PADRÃO DO LOTE`, ações e filtros para dentro da área rolável.
+  - Removido o FAB flutuante de microfone sobre o conteúdo no mobile (`VoiceAssistantBar.tsx`) e integrado o botão de voz diretamente no `MainHeader.tsx`.
+  - Removido `position: absolute` das ações de `InventoryCard.tsx`, eliminando a sobreposição com o badge `QTD`.
+- Implementação completa da **Issue #54** (`P0`, `P1` e `P2`), baseada em `docs/ANALISE_PROJETO_2026-12-16.md`:
+  - **P0 (Críticos):** corrigido envio de áudio no iOS Safari (`audio/mp4` + `audioBlob.type` em `useExtraction.ts`), unificado CORS em `supabase/functions/_shared/cors.ts` com `scientiam.app.br` e `ALLOWED_ORIGINS`, tornado `telegram-webhook` fail-closed com comparação em tempo constante, movida `GEMINI_API_KEY` para header `x-goog-api-key`, removido `@import` morto de Google Fonts em `src/index.css`, adicionado HSTS no `vercel.json` e liberada escolha de galeria + câmera no mobile (`EntrySection.tsx`).
+  - **P1 (Mobile-First & PWA):** compactado `MainHeader.tsx` para 1 linha no mobile (eliminando abas duplicadas no topo), aprimorada `MobileBottomNav.tsx` com `safe-area-inset-bottom`, gerados ícones PWA (`public/icons/*.png` + `icon.svg`), atualizado `manifest.webmanifest` / `index.html` (`viewport-fit=cover`, `apple-touch-icon`), adicionado cache de App Shell em `public/sw.js` e cache offline da lista de compras em `useShoppingList.ts`, ampliados alvos de toque (`>= 44px`), corrigido auto-zoom iOS (`text-base sm:text-sm`), substituído `<datalist>` por chips tocáveis, criada visualização mobile em cards para movimentações no `InventoryDashboard.tsx`, removida animação `layout` de `InventoryCard.tsx` e otimizada compressão de imagem via `createImageBitmap` / `URL.createObjectURL` em `src/lib/utils.ts`.
+  - **P2 (IA, Código e Performance):** criado leitor de Código de Barras (EAN) / QR de NFC-e (`BarcodeScannerModal.tsx` + `barcodeLookup.ts` com consulta local em `dicionario_produtos` e Open Food Facts), adicionados `AbortController` real no cliente (`geminiService.ts`), `AbortSignal.timeout(22s)` no servidor (`extract-inventory`), cadeia `gemini-2.5-flash` → `gemini-2.5-flash-lite` e telemetria de tokens/latência + RPC transacional `concluir_carrinho_mercado` (migration `20261216100000_ai_telemetry_and_market_checkout_rpc.sql`), refatorados `ShoppingList.tsx` e `AdminPanel.tsx` (`AdminInviteEmailForm.tsx`), unificado `components/ui` em `src/components/ui`, ativado `strict: true` no `tsconfig.json`, adicionado ESLint (`eslint.config.js` + CI), lazy-load do Sentry, `LazyMotion` (`domAnimation`) e projeto `mobile-chromium` (`Pixel 7`) no `playwright.config.ts`.
+
 ## 2026-12-08
 
 - Simplificado o `Onboarding.tsx` quando o usuário entra via link de convite (`?convite=`): exibe um card único focado em **Solicitar acesso à unidade** com o campo **Seu nome** dentro do mesmo formulário, botão primário **Solicitar Acesso** destacado, validação visível caso o nome não seja preenchido (em vez de retorno silencioso) e **Criar minha Unidade** recolhido por padrão.

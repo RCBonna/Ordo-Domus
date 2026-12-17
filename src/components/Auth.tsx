@@ -103,7 +103,11 @@ export default function Auth() {
           <Label htmlFor="email">E-mail</Label>
           <Input 
             id="email"
-            type="email" 
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            enterKeyHint="next"
             placeholder="nome@exemplo.com" 
             value={email} 
             onChange={(e) => setEmail(e.target.value)}
@@ -116,18 +120,20 @@ export default function Auth() {
           <div className="relative">
             <Input 
               id="password"
-              type={showPassword ? "text" : "password"} 
+              type={showPassword ? "text" : "password"}
+              autoComplete={isLogin ? 'current-password' : 'new-password'}
+              enterKeyHint="done"
               placeholder="••••••••" 
               value={password} 
               onChange={(e) => setPassword(e.target.value)}
               required
 
-              className="rounded-xl pr-10"
+              className="rounded-xl pr-12"
             />
             <button 
               type="button"
               aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:text-muted-foreground dark:hover:text-foreground"
+              className="absolute right-1 top-1/2 -translate-y-1/2 flex h-10 w-10 touch-manipulation items-center justify-center rounded-lg text-gray-400 hover:text-gray-600 dark:text-muted-foreground dark:hover:text-foreground"
               onClick={() => setShowPassword(!showPassword)}
             >
               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}

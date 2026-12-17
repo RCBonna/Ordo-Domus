@@ -35,6 +35,9 @@ jobs:
       - name: Typecheck
         run: npm run lint
 
+      - name: Lint (ESLint)
+        run: npm run lint:code
+
       - name: Unit tests
         run: npm test
 

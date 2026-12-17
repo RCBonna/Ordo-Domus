@@ -1,5 +1,6 @@
 import React from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { createPortal } from 'react-dom';
+import { m, AnimatePresence } from 'motion/react';
 import { AlertTriangle, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
@@ -24,20 +25,21 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   cancelText = "Cancelar",
   variant = 'danger'
 }) => {
-  return (
+  const content = (
     <AnimatePresence>
       {isOpen && (
         <>
           {/* Backdrop */}
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onCancel}
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm dark:bg-black/70"
+            className="fixed inset-0 z-[120] overflow-y-auto overscroll-contain bg-slate-900/40 backdrop-blur-sm dark:bg-black/70"
           >
+            <div className="flex min-h-full items-start sm:items-center justify-center p-3 py-5 sm:p-4">
             {/* Modal Card */}
-            <motion.div
+            <m.div
               initial={{ scale: 0.95, opacity: 0, y: 10 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.95, opacity: 0, y: 10 }}
@@ -89,10 +91,14 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
                   </Button>
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
+            </m.div>
+            </div>
+          </m.div>
         </>
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') return content;
+  return createPortal(content, document.body);
 };

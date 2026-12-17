@@ -1,11 +1,11 @@
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { AlertTriangle, Archive, Check, CheckCircle2, Copy, Loader2, Mail, MapPin, MessageCircle, Minus, PackageSearch, Plus, Send, ShoppingBag, ShoppingCart, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { formatarTexto } from '@/src/lib/utils';
+import { formatarTexto } from '@/lib/utils';
 import { buildShoppingListWhatsAppText, buildWhatsAppShareUrl } from '../lib/whatsappShare';
 import {
   loadMarketChecklist,
@@ -15,9 +15,7 @@ import {
   toggleMarketItem,
   type MarketChecklistState,
 } from '../lib/marketChecklist';
-import { upsertInventoryItem } from '../repositories/inventoryRepository';
-import { insertInventoryMovement } from '../repositories/movementRepository';
-import { getCurrentUserId } from '../repositories/authRepository';
+import { checkoutMarketCartAtomic, type MarketCartCheckoutItem } from '../services/shoppingService';
 import { sendEmailDigest, sendTelegramAlert } from '../repositories/notificationRepository';
 import type { CompleteManualShoppingItemForm, ManualShoppingItem, ShoppingListItem, ZeroStockLocation } from '../types/domain';
 
@@ -87,11 +85,10 @@ export function ShoppingList({
   const handleCheckoutMarketCart = async () => {
     if (!unidadeId || validCheckedKeys.length === 0 || !canManageManual) return;
     setIsCheckingOutMarket(true);
-    let completedCount = 0;
-    const completedKeys: string[] = [];
 
     try {
-      const userId = await getCurrentUserId();
+      const batchItems: MarketCartCheckoutItem[] = [];
+      const preparedKeys: string[] = [];
 
       for (const key of validCheckedKeys) {
         const qty = Math.max(1, marketState.quantities[key] ?? 1);
@@ -99,48 +96,39 @@ export function ShoppingList({
           const itemId = key.slice(5);
           const autoItem = items.find((i) => i.id === itemId);
           if (!autoItem) continue;
-          const comodo = autoItem.comodos[0] || 'Despensa';
-          await upsertInventoryItem({
-            unidadeId,
+          batchItems.push({
+            kind: 'auto',
             nome: autoItem.nome,
             categoria: autoItem.categoria || 'Geral',
-            comodo,
-            armario: '',
-            caixa: '',
+            comodo: autoItem.comodos[0] || 'Despensa',
             quantidade: qty,
-            validade: '',
           });
-          await insertInventoryMovement({
-            unidade_id: unidadeId,
-            item_nome: autoItem.nome,
-            categoria: autoItem.categoria || 'Geral',
-            comodo,
-            quantidade: qty,
-            tipo: 'entrada',
-            user_id: userId ?? undefined,
-          });
-          completedCount += 1;
-          completedKeys.push(key);
+          preparedKeys.push(key);
         } else if (key.startsWith('manual:')) {
           const manualId = key.slice(7);
           const manualItem = manualItems.find((m) => m.id === manualId);
           if (!manualItem) continue;
           const defaults = await onPrepareManualItem(manualItem);
-          await onCompleteManualItem(manualItem, {
-            ...defaults,
+          batchItems.push({
+            kind: 'manual',
+            manual_id: manualItem.id,
+            nome: manualItem.nome,
             categoria: defaults.categoria || 'Geral',
             comodo: defaults.comodo || 'Despensa',
+            armario: defaults.armario || '',
+            caixa: defaults.caixa || '',
+            validade: defaults.validade || '',
             quantidade: marketState.quantities[key] ?? manualItem.quantidade ?? 1,
           });
-          completedCount += 1;
-          completedKeys.push(key);
+          preparedKeys.push(key);
         }
       }
 
-      if (completedKeys.length > 0) {
-        updateMarketState((prev) => removeMarketKeys(prev, completedKeys));
+      if (batchItems.length > 0) {
+        const { processedCount } = await checkoutMarketCartAtomic(unidadeId, batchItems);
+        updateMarketState((prev) => removeMarketKeys(prev, preparedKeys));
         onRefresh();
-        toast.success(`${completedCount} item(ns) adicionados ao estoque!`);
+        toast.success(`${processedCount} item(ns) adicionados ao estoque!`);
       }
     } catch {
       toast.error('Erro ao dar entrada nos itens marcados.');
@@ -158,7 +146,7 @@ export function ShoppingList({
   };
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       className="space-y-8"
@@ -407,7 +395,7 @@ export function ShoppingList({
           </>
         )}
       </div>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -532,13 +520,13 @@ function ManualShoppingSection({
                       type="button"
                       onClick={() => onToggleMarketKey(marketKey)}
                       aria-label={`Marcar ${item.nome} no carrinho`}
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 transition-colors ${
+                      className={`flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 touch-manipulation items-center justify-center rounded-xl border-2 transition-colors ${
                         isChecked
                           ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-slate-300 bg-white dark:border-border dark:bg-card'
                       }`}
                     >
-                      {isChecked && <Check className="h-4 w-4" />}
+                      {isChecked && <Check className="h-5 w-5 sm:h-4 sm:w-4" />}
                     </button>
                   )}
                   <div className="min-w-0">
@@ -791,13 +779,13 @@ function ShoppingGroup({
                       type="button"
                       onClick={() => onToggleMarketKey(marketKey)}
                       aria-label={`Marcar ${item.nome} no carrinho`}
-                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 transition-colors ${
+                      className={`flex h-11 w-11 sm:h-8 sm:w-8 shrink-0 touch-manipulation items-center justify-center rounded-xl border-2 transition-colors ${
                         isChecked
                           ? 'border-emerald-600 bg-emerald-600 text-white'
                           : 'border-slate-300 bg-white dark:border-border dark:bg-card'
                       }`}
                     >
-                      {isChecked && <Check className="h-4 w-4" />}
+                      {isChecked && <Check className="h-5 w-5 sm:h-4 sm:w-4" />}
                     </button>
                   )}
                   <button

@@ -1,4 +1,6 @@
-import { motion } from 'motion/react';
+import { useState } from 'react';
+import { m } from 'motion/react';
+import { toast } from 'sonner';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -7,9 +9,11 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Input } from '@/components/ui/input';
 import { 
-  Mic, MicOff, Box, Loader2, Tag, MapPin, 
+  Mic, MicOff, Box, Loader2, Tag, MapPin, Barcode,
   RefreshCw, PlusCircle, History, Trash2, Plus, Edit3, TrendingUp, Receipt, Package, Camera, PackagePlus
 } from 'lucide-react';
+import { BarcodeScannerModal } from './BarcodeScannerModal';
+import { rememberBarcodeInDictionary } from '../lib/barcodeLookup';
 import type { ExtractedItem, SnapshotContext } from '../services/geminiService';
 import type { HistoryItem } from '../types/domain';
 
@@ -27,6 +31,8 @@ interface EntrySectionProps {
   currentResult: ExtractedItem | null;
   setCurrentResult: (val: ExtractedItem | null) => void;
   isPendingConfirmation: boolean;
+  setIsPendingConfirmation: (val: boolean) => void;
+  unidadeId?: string;
   isSaving: boolean;
   confirmAndSave: (data: ExtractedItem) => void;
   cancelConfirmation: () => void;
@@ -34,11 +40,11 @@ interface EntrySectionProps {
   history: HistoryItem[];
   handleClearHistory: () => void;
   isImporting: boolean;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   handleImportReceipt: (e: React.ChangeEvent<HTMLInputElement>) => void;
   triggerImport: () => void;
   isSnapshotImporting: boolean;
-  snapshotFileInputRef: React.RefObject<HTMLInputElement>;
+  snapshotFileInputRef: React.RefObject<HTMLInputElement | null>;
   handleImportSnapshot: (e: React.ChangeEvent<HTMLInputElement>) => void;
   triggerSnapshotImport: () => void;
   snapshotContext: SnapshotContext;
@@ -68,6 +74,8 @@ export function EntrySection({
   currentResult,
   setCurrentResult,
   isPendingConfirmation,
+  setIsPendingConfirmation,
+  unidadeId,
   isSaving,
   confirmAndSave,
   cancelConfirmation,
@@ -89,9 +97,25 @@ export function EntrySection({
   openTriageModal
 }: EntrySectionProps) {
   const isAnyImageImporting = isImporting || isSnapshotImporting;
+  const [isBarcodeScannerOpen, setIsBarcodeScannerOpen] = useState(false);
+  const [scannedEanCode, setScannedEanCode] = useState<string | null>(null);
+
+  const handleConfirmWithBarcodeMemory = (data: ExtractedItem) => {
+    if (scannedEanCode && unidadeId) {
+      void rememberBarcodeInDictionary(unidadeId, scannedEanCode, {
+        nome: data.item,
+        categoria: data.categoria,
+        comodo: data.comodo,
+        armario: data.armario,
+        caixa: data.caixa,
+      });
+      setScannedEanCode(null);
+    }
+    confirmAndSave(data);
+  };
 
   return (
-    <motion.div 
+    <m.div 
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -20 }}
@@ -118,7 +142,6 @@ export function EntrySection({
                 <Input
                   id="snapshot-comodo"
                   name="ordo-domus-snapshot-comodo"
-                  list="snapshot-comodo-suggestions"
                   placeholder="Cômodo da foto"
                   value={snapshotContext.comodo || ''}
                   onChange={(event) => setSnapshotContext({ ...snapshotContext, comodo: event.target.value })}
@@ -126,12 +149,11 @@ export function EntrySection({
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="h-10 rounded-xl bg-slate-50 text-sm font-bold dark:border-border dark:bg-muted"
+                  className="h-11 sm:h-10 rounded-xl bg-slate-50 text-base sm:text-sm font-bold dark:border-border dark:bg-muted"
                 />
                 <Input
                   id="snapshot-armario"
                   name="ordo-domus-snapshot-armario"
-                  list="snapshot-armario-suggestions"
                   placeholder="Armário/local"
                   value={snapshotContext.armario || ''}
                   onChange={(event) => setSnapshotContext({ ...snapshotContext, armario: event.target.value })}
@@ -139,12 +161,11 @@ export function EntrySection({
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="h-10 rounded-xl bg-slate-50 text-sm font-bold dark:border-border dark:bg-muted"
+                  className="h-11 sm:h-10 rounded-xl bg-slate-50 text-base sm:text-sm font-bold dark:border-border dark:bg-muted"
                 />
                 <Input
                   id="snapshot-caixa"
                   name="ordo-domus-snapshot-caixa"
-                  list="snapshot-caixa-suggestions"
                   placeholder="Prateleira/caixa"
                   value={snapshotContext.caixa || ''}
                   onChange={(event) => setSnapshotContext({ ...snapshotContext, caixa: event.target.value })}
@@ -152,29 +173,61 @@ export function EntrySection({
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck={false}
-                  className="h-10 rounded-xl bg-slate-50 text-sm font-bold dark:border-border dark:bg-muted"
+                  className="h-11 sm:h-10 rounded-xl bg-slate-50 text-base sm:text-sm font-bold dark:border-border dark:bg-muted"
                 />
-                <datalist id="snapshot-comodo-suggestions">
-                  {snapshotLocationSuggestions.rooms.map((value) => (
-                    <option key={value} value={value} />
-                  ))}
-                </datalist>
-                <datalist id="snapshot-armario-suggestions">
-                  {snapshotLocationSuggestions.cabinets.map((value) => (
-                    <option key={value} value={value} />
-                  ))}
-                </datalist>
-                <datalist id="snapshot-caixa-suggestions">
-                  {snapshotLocationSuggestions.boxes.map((value) => (
-                    <option key={value} value={value} />
-                  ))}
-                </datalist>
               </div>
+              {(snapshotLocationSuggestions.rooms.length > 0 ||
+                snapshotLocationSuggestions.cabinets.length > 0 ||
+                snapshotLocationSuggestions.boxes.length > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {snapshotLocationSuggestions.rooms.slice(0, 5).map((room) => (
+                    <button
+                      key={`room-${room}`}
+                      type="button"
+                      onClick={() => setSnapshotContext({ ...snapshotContext, comodo: room })}
+                      className={`min-h-8 touch-manipulation rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
+                        snapshotContext.comodo === room
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'border-slate-200 bg-white text-slate-600 hover:border-primary/40 dark:border-border dark:bg-card dark:text-muted-foreground'
+                      }`}
+                    >
+                      {room}
+                    </button>
+                  ))}
+                  {snapshotLocationSuggestions.cabinets.slice(0, 4).map((cab) => (
+                    <button
+                      key={`cab-${cab}`}
+                      type="button"
+                      onClick={() => setSnapshotContext({ ...snapshotContext, armario: cab })}
+                      className={`min-h-8 touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                        snapshotContext.armario === cab
+                          ? 'border-indigo-500 bg-indigo-500 text-white'
+                          : 'border-slate-200/80 bg-slate-50 text-slate-500 hover:border-indigo-300 dark:border-border dark:bg-muted dark:text-muted-foreground'
+                      }`}
+                    >
+                      {cab}
+                    </button>
+                  ))}
+                  {snapshotLocationSuggestions.boxes.slice(0, 3).map((box) => (
+                    <button
+                      key={`box-${box}`}
+                      type="button"
+                      onClick={() => setSnapshotContext({ ...snapshotContext, caixa: box })}
+                      className={`min-h-8 touch-manipulation rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                        snapshotContext.caixa === box
+                          ? 'border-emerald-500 bg-emerald-500 text-white'
+                          : 'border-slate-200/80 bg-slate-50 text-slate-500 hover:border-emerald-300 dark:border-border dark:bg-muted dark:text-muted-foreground'
+                      }`}
+                    >
+                      {box}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <input 
                   type="file" 
                   accept="image/*,.heic,.heif" 
-                  capture="environment" 
                   className="hidden" 
                   ref={fileInputRef} 
                   onChange={handleImportReceipt} 
@@ -182,11 +235,20 @@ export function EntrySection({
                 <input
                   type="file"
                   accept="image/*,.heic,.heif"
-                  capture="environment"
                   className="hidden"
                   ref={snapshotFileInputRef}
                   onChange={handleImportSnapshot}
                 />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsBarcodeScannerOpen(true)}
+                  disabled={isExtracting || isPendingConfirmation || !isSistemaLiberado || isAnyImageImporting}
+                  className="w-full gap-2 rounded-xl transition-all h-10 px-3 text-slate-700 hover:bg-slate-50 dark:border-border dark:text-foreground dark:hover:bg-accent"
+                >
+                  <Barcode className="h-4 w-4 shrink-0" />
+                  <span className="truncate">Código de Barras</span>
+                </Button>
                 <Button
                   variant="outline"
                   size="sm"
@@ -267,7 +329,7 @@ export function EntrySection({
         </Card>
 
         {currentResult && (
-          <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
+          <m.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
             <Card className="border-none shadow-md rounded-[32px] overflow-hidden bg-white border border-primary/5 dark:border-border dark:bg-card">
               <div className="bg-primary/5 px-6 py-4 flex justify-between items-center border-b border-primary/5 dark:border-border dark:bg-muted/40">
                 <h3 className="font-bold text-primary flex items-center gap-2">
@@ -275,7 +337,7 @@ export function EntrySection({
                 </h3>
                 {isPendingConfirmation ? (
                   <Input 
-                    className="h-7 text-xs px-2 py-0 m-0 w-32 text-center bg-primary/10 border-primary/20 text-primary font-bold rounded-full"
+                    className="h-9 sm:h-7 text-base sm:text-xs px-3 sm:px-2 py-0 m-0 w-36 text-center bg-primary/10 border-primary/20 text-primary font-bold rounded-full"
                     value={currentResult.categoria || ''} 
                     onChange={e => setCurrentResult({...currentResult, categoria: e.target.value})} 
                     placeholder="Geral"
@@ -348,19 +410,19 @@ export function EntrySection({
                                 placeholder="Cômodo"
                                 value={currentResult.comodo || ''} 
                                 onChange={e => setCurrentResult({...currentResult, comodo: e.target.value})}
-                                className="h-8 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
+                                className="h-11 sm:h-8 text-base sm:text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
                               />
                               <Input 
                                 placeholder="Armário"
                                 value={currentResult.armario || ''} 
                                 onChange={e => setCurrentResult({...currentResult, armario: e.target.value})}
-                                className="h-8 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
+                                className="h-11 sm:h-8 text-base sm:text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
                               />
                               <Input 
                                 placeholder="Caixa"
                                 value={currentResult.caixa || ''} 
                                 onChange={e => setCurrentResult({...currentResult, caixa: e.target.value})}
-                                className="h-8 text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
+                                className="h-11 sm:h-8 text-base sm:text-sm font-bold text-slate-700 bg-white dark:bg-card dark:text-foreground"
                               />
                             </div>
                             <div className="flex flex-wrap gap-1.5">
@@ -455,7 +517,7 @@ export function EntrySection({
                     </Button>
                     <Button 
                       className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white rounded-xl shadow-lg shadow-emerald-500/20 dark:bg-emerald-600 dark:hover:bg-emerald-500"
-                      onClick={() => confirmAndSave(currentResult)}
+                      onClick={() => handleConfirmWithBarcodeMemory(currentResult)}
                       disabled={isSaving}
                     >
                       {isSaving ? (
@@ -468,7 +530,7 @@ export function EntrySection({
                 )}
               </CardContent>
             </Card>
-          </motion.div>
+            </m.div>
         )}
       </div>
 
@@ -564,7 +626,34 @@ export function EntrySection({
           </CardContent>
         </Card>
       </div>
-    </motion.div>
+      <BarcodeScannerModal
+        isOpen={isBarcodeScannerOpen}
+        unidadeId={unidadeId}
+        onClose={() => setIsBarcodeScannerOpen(false)}
+        onProductFound={(product) => {
+          setScannedEanCode(product.code);
+          setCurrentResult({
+            item: product.item,
+            categoria: product.categoria,
+            comodo: product.comodo || snapshotContext.comodo || 'Cozinha',
+            armario: product.armario || snapshotContext.armario || '',
+            caixa: product.caixa || snapshotContext.caixa || '',
+            validade: '',
+            quantidade: 1,
+          });
+          setIsPendingConfirmation(true);
+          toast.success(
+            product.source === 'dicionario'
+              ? 'Produto reconhecido instantaneamente do dicionário da unidade!'
+              : 'Produto encontrado pelo código de barras! Confira e salve.',
+          );
+        }}
+        onNfceDetected={(accessKey) => {
+          toast.info(`QR de NFC-e lido (${accessKey.slice(0, 12)}...). Tire uma foto do cupom para importar todos os itens.`);
+          triggerImport();
+        }}
+      />
+    </m.div>
   );
 }
 

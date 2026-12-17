@@ -167,9 +167,11 @@ export function isOriginAllowed(origin: string | null, allowedOriginsRaw?: strin
   }
 
   // Default safe allowlist when ALLOWED_ORIGINS is not explicitly set:
-  // permits HTTPS Vercel, Cloud Run, and AI Studio deployments while blocking arbitrary origins.
+  // permits HTTPS Scientiam, Vercel, Cloud Run, and AI Studio deployments while blocking arbitrary origins.
   if (parsed.protocol !== 'https:') return false;
   return (
+    hostname === 'scientiam.app.br' ||
+    hostname === 'www.scientiam.app.br' ||
     hostname.endsWith('.vercel.app') ||
     hostname.endsWith('.run.app') ||
     hostname === 'ai.studio' ||

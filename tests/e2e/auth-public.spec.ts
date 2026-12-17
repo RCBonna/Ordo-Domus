@@ -39,4 +39,15 @@ test.describe('auth publica', () => {
     await page.getByRole('button', { name: 'Mostrar senha' }).click();
     await expect(password).toHaveAttribute('type', 'text');
   });
+
+  test('abre direto em Criar Conta via link de convite e sem overflow horizontal', async ({ page }) => {
+    await page.goto('/?convite=TESTE-CONVITE-123');
+    await expect(page.getByRole('button', { name: 'Criar Nova Conta' })).toBeVisible();
+    await expect(page.getByText(/Convite detectado/i)).toBeVisible();
+
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(hasHorizontalOverflow).toBe(false);
+  });
 });

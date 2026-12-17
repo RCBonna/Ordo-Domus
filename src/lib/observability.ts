@@ -1,5 +1,7 @@
-import * as Sentry from '@sentry/react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+import type * as SentryType from '@sentry/react';
 
+type SentryModule = typeof SentryType;
 type JsonRecord = Record<string, unknown>;
 type SpanAttributes = Record<string, string | number | boolean>;
 type ObservabilityLevel = 'info' | 'warning' | 'error';
@@ -27,6 +29,9 @@ const SENSITIVE_KEYS = new Set([
 const dsn = import.meta.env.VITE_SENTRY_DSN;
 const appVersion = import.meta.env.VITE_APP_VERSION || import.meta.env.VITE_COMMIT_SHA;
 const enabledFlag = import.meta.env.VITE_OBSERVABILITY_ENABLED;
+
+let sentryModule: SentryModule | null = null;
+let sentryLoadPromise: Promise<SentryModule | null> | null = null;
 
 export const isObservabilityEnabled = () =>
   Boolean(dsn) && enabledFlag !== 'false';
@@ -61,9 +66,6 @@ const scrubValue = (value: unknown, seen = new WeakSet<object>(), depth = 0): un
 
 export const scrubObservabilityValue = (value: unknown) => scrubValue(value);
 
-const scrubEvent = (event: Sentry.ErrorEvent): Sentry.ErrorEvent =>
-  scrubValue(event) as Sentry.ErrorEvent;
-
 const toSpanAttributes = (attributes?: JsonRecord): SpanAttributes | undefined => {
   if (!attributes) return undefined;
 
@@ -75,41 +77,70 @@ const toSpanAttributes = (attributes?: JsonRecord): SpanAttributes | undefined =
   }, {});
 };
 
+async function loadSentry(): Promise<SentryModule | null> {
+  if (!isObservabilityEnabled()) return null;
+  if (sentryModule) return sentryModule;
+  if (!sentryLoadPromise) {
+    sentryLoadPromise = import('@sentry/react')
+      .then((mod) => {
+        mod.init({
+          dsn,
+          enabled: true,
+          environment: import.meta.env.MODE,
+          release: appVersion,
+          tracesSampleRate: Number(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE ?? 0.1),
+          beforeSend: (event) => scrubValue(event) as SentryType.ErrorEvent,
+        });
+        sentryModule = mod;
+        return mod;
+      })
+      .catch(() => null);
+  }
+  return sentryLoadPromise;
+}
+
 export const initObservability = () => {
   if (!isObservabilityEnabled()) return;
 
-  Sentry.init({
-    dsn,
-    enabled: true,
-    environment: import.meta.env.MODE,
-    release: appVersion,
-    tracesSampleRate: Number(import.meta.env.VITE_SENTRY_TRACES_SAMPLE_RATE ?? 0.1),
-    beforeSend: (event) => scrubEvent(event),
-  });
+  const start = () => {
+    void loadSentry();
+  };
+
+  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+    (window as unknown as { requestIdleCallback: (cb: () => void) => void }).requestIdleCallback(start);
+  } else {
+    setTimeout(start, 0);
+  }
 };
 
 export const captureException = (error: unknown, context?: JsonRecord) => {
   if (!isObservabilityEnabled()) return;
-  Sentry.captureException(error, {
-    extra: context ? scrubValue(context) as JsonRecord : undefined,
+  void loadSentry().then((Sentry) => {
+    Sentry?.captureException(error, {
+      extra: context ? (scrubValue(context) as JsonRecord) : undefined,
+    });
   });
 };
 
 export const captureMessage = (message: string, level: ObservabilityLevel = 'info', context?: JsonRecord) => {
   if (!isObservabilityEnabled()) return;
-  Sentry.captureMessage(scrubText(message), {
-    level,
-    extra: context ? scrubValue(context) as JsonRecord : undefined,
+  void loadSentry().then((Sentry) => {
+    Sentry?.captureMessage(scrubText(message), {
+      level,
+      extra: context ? (scrubValue(context) as JsonRecord) : undefined,
+    });
   });
 };
 
 export const addBreadcrumb = (message: string, data?: JsonRecord) => {
   if (!isObservabilityEnabled()) return;
-  Sentry.addBreadcrumb({
-    category: 'ordo-domus',
-    message: scrubText(message),
-    data: data ? scrubValue(data) as JsonRecord : undefined,
-    level: 'info',
+  void loadSentry().then((Sentry) => {
+    Sentry?.addBreadcrumb({
+      category: 'ordo-domus',
+      message: scrubText(message),
+      data: data ? (scrubValue(data) as JsonRecord) : undefined,
+      level: 'info',
+    });
   });
 };
 
@@ -119,9 +150,9 @@ export async function measureAsync<T>(
   callback: () => Promise<T>,
   attributes?: JsonRecord,
 ): Promise<T> {
-  if (!isObservabilityEnabled()) return callback();
+  if (!isObservabilityEnabled() || !sentryModule) return callback();
 
-  return Sentry.startSpan(
+  return sentryModule.startSpan(
     {
       name,
       op: operation,
@@ -133,12 +164,42 @@ export async function measureAsync<T>(
 
 export const setObservabilityUser = (userId: string | null) => {
   if (!isObservabilityEnabled()) return;
-  Sentry.setUser(userId ? { id: scrubText(userId) } : null);
+  void loadSentry().then((Sentry) => {
+    Sentry?.setUser(userId ? { id: scrubText(userId) } : null);
+  });
 };
 
 export const clearObservabilityUser = () => {
   if (!isObservabilityEnabled()) return;
-  Sentry.setUser(null);
+  void loadSentry().then((Sentry) => {
+    Sentry?.setUser(null);
+  });
 };
 
-export const ObservabilityErrorBoundary = Sentry.ErrorBoundary;
+interface ErrorBoundaryProps {
+  fallback: ReactNode;
+  children: ReactNode;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+}
+
+export class ObservabilityErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    captureException(error, { componentStack: info.componentStack });
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback;
+    }
+    return this.props.children;
+  }
+}

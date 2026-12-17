@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
-import { Card, CardContent } from '@/components/ui/card';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { m } from 'motion/react';
+import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { 
-  Box, AlertTriangle, Clock, TrendingUp, MapPin, 
-  PieChart as PieChartIcon, Plus, History, Tag, Trash2, Edit3,
+  AlertTriangle, Clock, MapPin, 
+  PieChart as PieChartIcon, History,
   Calendar, ArrowRight, Package, ShoppingCart, Zap, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { 
@@ -158,7 +157,10 @@ export function InventoryDashboard({
   const [isReplenishmentOpen, setIsReplenishmentOpen] = useState(false);
   const [isTimelineOpen, setIsTimelineOpen] = useState(false);
 
-  const visibleHistory = history.length > 0 ? history : (dashboardMetrics?.recent_movements ?? []);
+  const visibleHistory = useMemo(
+    () => (history.length > 0 ? history : (dashboardMetrics?.recent_movements ?? [])),
+    [history, dashboardMetrics?.recent_movements],
+  );
   const filteredWithdrawals = useMemo(() => {
     const q = movementSearch.trim().toLowerCase();
     return visibleHistory.filter((item) => {
@@ -177,7 +179,7 @@ export function InventoryDashboard({
   const chartColors = ['#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#06b6d4'];
 
   return (
-    <motion.div 
+    <m.div 
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: "easeOut" }}
@@ -185,7 +187,7 @@ export function InventoryDashboard({
     >
       {/* Critical Alert Board */}
       {(visibleExpiredItems.length > 0 || visibleUrgentExpiryItems.length > 0) && (
-        <motion.div 
+        <m.div 
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           className="bg-gradient-to-r from-rose-500 to-rose-600 rounded-[24px] p-6 text-white shadow-lg shadow-rose-200 border border-rose-400"
@@ -219,7 +221,7 @@ export function InventoryDashboard({
               </div>
             ))}
           </div>
-        </motion.div>
+        </m.div>
       )}
 
       {/* KPI Section */}
@@ -254,7 +256,7 @@ export function InventoryDashboard({
             sub: isDashboardMetricsLoading ? 'Atualizando...' : 'Movimentações recentes'
           }
         ].map((kpi, idx) => (
-          <motion.div
+          <m.div
             key={idx}
             whileHover={{ y: -4 }}
             className="relative overflow-hidden rounded-[24px] bg-white p-5 shadow-sm border border-slate-100 dark:border-border dark:bg-card"
@@ -270,7 +272,7 @@ export function InventoryDashboard({
               </div>
             </div>
             <div className="absolute bottom-0 left-0 w-full h-1 bg-gradient-to-r opacity-10 from-transparent via-current to-transparent" />
-          </motion.div>
+          </m.div>
         ))}
       </div>
 
@@ -517,7 +519,7 @@ export function InventoryDashboard({
               value={movementSearch}
               onChange={(e) => setMovementSearch(e.target.value)}
               placeholder="Filtrar item ou pessoa..."
-              className="h-9 w-full sm:w-56 min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-primary/20 dark:border-border dark:bg-muted dark:text-foreground"
+              className="h-11 sm:h-9 w-full sm:w-56 min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-base sm:text-xs font-bold text-slate-700 outline-none focus:ring-2 focus:ring-primary/20 dark:border-border dark:bg-muted dark:text-foreground"
             />
           </div>
         </div>
@@ -527,67 +529,121 @@ export function InventoryDashboard({
               Nenhuma movimentação encontrada para este filtro.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-100 text-[10px] font-black uppercase tracking-widest text-slate-400 dark:border-border dark:text-muted-foreground">
-                    <th className="py-2.5 pr-4">Data</th>
-                    <th className="py-2.5 pr-4">Quem</th>
-                    <th className="py-2.5 pr-4">O que</th>
-                    <th className="py-2.5 text-right">Quanto</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-border">
-                  {filteredWithdrawals.slice(0, 50).map((entry, idx) => {
-                    const dt = entry.data
-                      ? new Date(entry.data).toLocaleString('pt-BR', {
-                          day: '2-digit',
-                          month: '2-digit',
-                          year: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })
-                      : '-';
-                    const isOut = entry.tipo === 'consumo' || entry.tipo === 'exclusao';
-                    const qtyLabel = entry.tipo === 'entrada'
-                      ? `+${entry.quantidade}`
-                      : entry.tipo === 'consumo'
-                        ? `-${entry.quantidade}`
-                        : entry.tipo === 'exclusao'
-                          ? `-${entry.quantidade} (excluído)`
-                          : `${entry.quantidade} (ajuste)`;
+            <>
+              {/* Mobile card layout (< sm) sem rolagem horizontal */}
+              <div className="space-y-2.5 sm:hidden">
+                {filteredWithdrawals.slice(0, 50).map((entry, idx) => {
+                  const dt = entry.data
+                    ? new Date(entry.data).toLocaleString('pt-BR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : '-';
+                  const isOut = entry.tipo === 'consumo' || entry.tipo === 'exclusao';
+                  const qtyLabel = entry.tipo === 'entrada'
+                    ? `+${entry.quantidade}`
+                    : entry.tipo === 'consumo'
+                      ? `-${entry.quantidade}`
+                      : entry.tipo === 'exclusao'
+                        ? `-${entry.quantidade} (excluído)`
+                        : `${entry.quantidade} (ajuste)`;
 
-                    return (
-                      <tr key={`${entry.data}-${entry.item}-${idx}`} className="hover:bg-slate-50/70 dark:hover:bg-muted/30">
-                        <td className="py-3 pr-4 whitespace-nowrap tabular-nums font-semibold text-slate-500 dark:text-muted-foreground">
-                          {dt}
-                        </td>
-                        <td className="py-3 pr-4 whitespace-nowrap font-bold text-slate-700 dark:text-foreground">
+                  return (
+                    <div
+                      key={`mob-${entry.data}-${entry.item}-${idx}`}
+                      className="flex items-start justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50/70 p-3.5 dark:border-border dark:bg-muted/40"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-slate-800 dark:text-foreground">{entry.item}</p>
+                        <p className="mt-0.5 truncate text-xs font-semibold text-slate-500 dark:text-muted-foreground">
                           {entry.usuarioNome || 'Não identificado'}
-                        </td>
-                        <td className="py-3 pr-4 min-w-[180px]">
-                          <span className="font-bold text-slate-800 dark:text-foreground">{entry.item}</span>
-                          {entry.comodo && (
-                            <span className="ml-2 text-[11px] font-medium text-slate-400 dark:text-muted-foreground">
-                              · {entry.comodo}
-                            </span>
-                          )}
-                        </td>
-                        <td className={`py-3 text-right font-black whitespace-nowrap tabular-nums ${
+                          {entry.comodo ? ` · ${entry.comodo}` : ''}
+                        </p>
+                        <p className="mt-1 text-[11px] font-medium tabular-nums text-slate-400 dark:text-muted-foreground">
+                          {dt}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-xl px-2.5 py-1 text-xs font-black tabular-nums ${
                           isOut
-                            ? 'text-rose-600 dark:text-rose-400'
+                            ? 'bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400'
                             : entry.tipo === 'entrada'
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-amber-600 dark:text-amber-400'
-                        }`}>
-                          {qtyLabel}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                              ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400'
+                              : 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400'
+                        }`}
+                      >
+                        {qtyLabel}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop table (>= sm) */}
+              <div className="hidden sm:block overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-[10px] font-black uppercase tracking-widest text-slate-400 dark:border-border dark:text-muted-foreground">
+                      <th className="py-2.5 pr-4">Data</th>
+                      <th className="py-2.5 pr-4">Quem</th>
+                      <th className="py-2.5 pr-4">O que</th>
+                      <th className="py-2.5 text-right">Quanto</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-border">
+                    {filteredWithdrawals.slice(0, 50).map((entry, idx) => {
+                      const dt = entry.data
+                        ? new Date(entry.data).toLocaleString('pt-BR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : '-';
+                      const isOut = entry.tipo === 'consumo' || entry.tipo === 'exclusao';
+                      const qtyLabel = entry.tipo === 'entrada'
+                        ? `+${entry.quantidade}`
+                        : entry.tipo === 'consumo'
+                          ? `-${entry.quantidade}`
+                          : entry.tipo === 'exclusao'
+                            ? `-${entry.quantidade} (excluído)`
+                            : `${entry.quantidade} (ajuste)`;
+
+                      return (
+                        <tr key={`${entry.data}-${entry.item}-${idx}`} className="hover:bg-slate-50/70 dark:hover:bg-muted/30">
+                          <td className="py-3 pr-4 whitespace-nowrap tabular-nums font-semibold text-slate-500 dark:text-muted-foreground">
+                            {dt}
+                          </td>
+                          <td className="py-3 pr-4 whitespace-nowrap font-bold text-slate-700 dark:text-foreground">
+                            {entry.usuarioNome || 'Não identificado'}
+                          </td>
+                          <td className="py-3 pr-4 min-w-[180px]">
+                            <span className="font-bold text-slate-800 dark:text-foreground">{entry.item}</span>
+                            {entry.comodo && (
+                              <span className="ml-2 text-[11px] font-medium text-slate-400 dark:text-muted-foreground">
+                                · {entry.comodo}
+                              </span>
+                            )}
+                          </td>
+                          <td className={`py-3 text-right font-black whitespace-nowrap tabular-nums ${
+                            isOut
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : entry.tipo === 'entrada'
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-amber-600 dark:text-amber-400'
+                          }`}>
+                            {qtyLabel}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
       </div>
 
@@ -679,6 +735,6 @@ export function InventoryDashboard({
           </div>
         )}
       </div>
-    </motion.div>
+    </m.div>
   );
 }

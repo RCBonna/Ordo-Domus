@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   Building,
   CheckCircle2,
@@ -217,7 +217,7 @@ export function SaasAdminDashboard() {
   }
 
   return (
-    <motion.div
+    <m.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       className="space-y-8"
@@ -417,7 +417,7 @@ export function SaasAdminDashboard() {
           {snapshot.convites_pendentes.length === 0 && <EmptyState text="Nenhum convite pendente." />}
         </div>
       </DashboardModal>
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -474,13 +474,13 @@ function DashboardModal({
   return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm dark:bg-black/70"
         >
-          <motion.div
+          <m.div
             initial={{ scale: 0.97, opacity: 0, y: 8 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.97, opacity: 0, y: 8 }}
@@ -501,8 +501,8 @@ function DashboardModal({
               </button>
             </div>
             <div className="overflow-y-auto bg-slate-50/50 p-6 dark:bg-background/40">{children}</div>
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
       )}
     </AnimatePresence>,
     document.body,

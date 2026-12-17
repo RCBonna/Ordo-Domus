@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'motion/react';
+import { createPortal } from 'react-dom';
+import { m } from 'motion/react';
 import { X, Trash2, Loader2, Package, Sparkles, Save, AlertTriangle, Camera } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { buildTriageDraft, resolveTriageDraftWithHeader, useTriage } from '../hooks/useTriage';
 import type { TriageHeaderLocation, TriageMatchLevel } from '../hooks/useTriage';
 import { getErrorMessage } from '../lib/utils';
@@ -150,178 +150,180 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm dark:bg-black/70">
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
+  const modal = (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-2 sm:p-4 backdrop-blur-sm dark:bg-black/70">
+      <m.div
+        initial={{ opacity: 0, scale: 0.96 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="flex h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-transparent bg-white shadow-xl dark:border-border dark:bg-card"
+        exit={{ opacity: 0, scale: 0.96 }}
+        className="flex h-[calc(100dvh-1rem)] sm:h-[88dvh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-transparent bg-white shadow-xl dark:border-border dark:bg-card"
       >
-        <div className="border-b border-gray-100 bg-gray-50/50 p-6 dark:border-border dark:bg-muted/30">
-          <div className="mb-4 flex items-start justify-between gap-4">
-            <div>
-              <h2 className="flex items-center gap-2 text-xl font-bold text-gray-900 dark:text-foreground">
-                <Package className="h-5 w-5 text-indigo-600 dark:text-indigo-300" />
-                Triagem de Importações
-              </h2>
-              <p className="mt-1 text-sm text-gray-500 dark:text-muted-foreground">
-                Corrija os dados e efetive os itens sem sair da triagem.
-                {matchedCount > 0 && (
-                  <span className="ml-2 inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-300">
-                    <Sparkles className="h-3.5 w-3.5" />
-                    {matchedCount} {matchedCount === 1 ? 'item reconhecido por dicionário' : 'itens reconhecidos por dicionário'}
-                  </span>
-                )}
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              className="shrink-0 rounded-xl font-black text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground"
-            >
-              <X className="mr-2 h-4 w-4" />
-              Fechar
-            </Button>
+        {/* Barra fixa compacta para não comer a tela quando o teclado abrir no mobile */}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 bg-gray-50/70 px-4 py-3 sm:px-6 sm:py-4 dark:border-border dark:bg-muted/30">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 truncate text-base sm:text-xl font-bold text-gray-900 dark:text-foreground">
+              <Package className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-300" />
+              <span className="truncate">Triagem de Importações</span>
+            </h2>
+            <p className="hidden sm:block mt-0.5 text-sm text-gray-500 dark:text-muted-foreground">
+              Corrija os dados e efetive os itens sem sair da triagem.
+              {matchedCount > 0 && (
+                <span className="ml-2 inline-flex items-center gap-1 font-semibold text-emerald-600 dark:text-emerald-300">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {matchedCount} {matchedCount === 1 ? 'item reconhecido por dicionário' : 'itens reconhecidos por dicionário'}
+                </span>
+              )}
+            </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {pendingItems.length > 0 && (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setIsDiscardAllConfirmOpen(true)}
-                disabled={isMutating}
-                className="rounded-xl border-rose-200 font-black text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-900/70 dark:text-rose-300 dark:hover:bg-rose-950/40 dark:hover:text-rose-200"
-              >
-                <Trash2 className="mr-2 h-4 w-4" />
-                Descartar triagem
-              </Button>
-            )}
-            {readySmartItems.length > 0 && (
-              <Button
-                type="button"
-                onClick={handleBulkAcceptSmartMatches}
-                disabled={isMutating}
-                className="rounded-xl bg-emerald-600 font-black hover:bg-emerald-700"
-              >
-                {isBulkSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                Aceitar Smart Matches ({readySmartItems.length})
-              </Button>
-            )}
-          </div>
-
-          {pendingItems.length > 0 && (
-            <>
-              <div className="mt-4 rounded-xl border border-slate-200/80 bg-white p-3 dark:border-border dark:bg-card">
-                <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
-                  Local padrão do lote (preenche campos vazios dos produtos ao salvar)
-                </p>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <Input
-                    disabled={isMutating}
-                    value={headerLocation.comodo}
-                    onChange={(event) => setHeaderLocation((prev) => ({ ...prev, comodo: event.target.value }))}
-                    placeholder="Cômodo padrão"
-                    className="h-10 rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
-                  />
-                  <Input
-                    disabled={isMutating}
-                    value={headerLocation.armario}
-                    onChange={(event) => setHeaderLocation((prev) => ({ ...prev, armario: event.target.value }))}
-                    placeholder="Armário/Prateleira padrão"
-                    className="h-10 rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
-                  />
-                  <Input
-                    disabled={isMutating}
-                    value={headerLocation.caixa}
-                    onChange={(event) => setHeaderLocation((prev) => ({ ...prev, caixa: event.target.value }))}
-                    placeholder="Caixa/Gaveta padrão"
-                    className="h-10 rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-              <FilterButton
-                label="Todos"
-                count={pendingItems.length}
-                isActive={matchFilter === 'all'}
-                onClick={() => setMatchFilter('all')}
-              />
-              {matchCounts.strong > 0 && (
-                <FilterButton
-                  label="Fortes"
-                  count={matchCounts.strong}
-                  isActive={matchFilter === 'strong'}
-                  onClick={() => setMatchFilter('strong')}
-                  tone="strong"
-                />
-              )}
-              {matchCounts.possible > 0 && (
-                <FilterButton
-                  label="Possíveis"
-                  count={matchCounts.possible}
-                  isActive={matchFilter === 'possible'}
-                  onClick={() => setMatchFilter('possible')}
-                  tone="possible"
-                />
-              )}
-              {matchCounts.weak > 0 && (
-                <FilterButton
-                  label="Fracos"
-                  count={matchCounts.weak}
-                  isActive={matchFilter === 'weak'}
-                  onClick={() => setMatchFilter('weak')}
-                  tone="weak"
-                />
-              )}
-            </div>
-            </>
-          )}
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+            className="shrink-0 rounded-xl font-black text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-muted-foreground dark:hover:bg-accent dark:hover:text-foreground"
+          >
+            <X className="mr-1.5 h-4 w-4" />
+            Fechar
+          </Button>
         </div>
 
-        {isDiscardAllConfirmOpen && (
-          <div className="border-b border-rose-100 bg-rose-50 px-6 py-4 dark:border-rose-900/60 dark:bg-rose-950/30">
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-rose-600 shadow-sm dark:bg-rose-950/50 dark:text-rose-300">
-                  <AlertTriangle className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="font-black text-rose-900 dark:text-rose-100">Descartar todos os itens pendentes?</p>
-                  <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
-                    Isso remove {pendingItems.length} {pendingItems.length === 1 ? 'item desta triagem' : 'itens desta triagem'} e não altera o inventário.
-                  </p>
-                </div>
-              </div>
-              <div className="flex shrink-0 gap-2">
+        {/* Todo o restante (ações em lote, local padrão, filtros e itens) fica na área rolável */}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-gray-50/30 dark:bg-background/40">
+          <div className="space-y-4 border-b border-gray-100 bg-gray-50/40 px-4 py-3 sm:px-6 sm:py-4 dark:border-border dark:bg-muted/20">
+            <div className="flex flex-wrap items-center gap-2">
+              {pendingItems.length > 0 && (
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => setIsDiscardAllConfirmOpen(false)}
-                  disabled={isDiscardingAll}
-                  className="rounded-xl bg-white font-black dark:bg-card dark:text-foreground dark:hover:bg-accent"
+                  onClick={() => setIsDiscardAllConfirmOpen(true)}
+                  disabled={isMutating}
+                  className="rounded-xl border-rose-200 font-black text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-900/70 dark:text-rose-300 dark:hover:bg-rose-950/40 dark:hover:text-rose-200"
                 >
-                  Cancelar
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Descartar triagem
                 </Button>
+              )}
+              {readySmartItems.length > 0 && (
                 <Button
                   type="button"
-                  onClick={handleDiscardAll}
-                  disabled={isDiscardingAll}
-                  className="rounded-xl bg-rose-600 font-black hover:bg-rose-700"
+                  onClick={handleBulkAcceptSmartMatches}
+                  disabled={isMutating}
+                  className="rounded-xl bg-emerald-600 font-black hover:bg-emerald-700"
                 >
-                  {isDiscardingAll ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
-                  Descartar tudo
+                  {isBulkSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                  Aceitar Smart Matches ({readySmartItems.length})
                 </Button>
+              )}
+            </div>
+
+            {pendingItems.length > 0 && (
+              <>
+                <div className="rounded-xl border border-slate-200/80 bg-white p-3 dark:border-border dark:bg-card">
+                  <p className="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-muted-foreground">
+                    Local padrão do lote (preenche campos vazios dos produtos ao salvar)
+                  </p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <Input
+                      disabled={isMutating}
+                      value={headerLocation.comodo}
+                      onChange={(event) => setHeaderLocation((prev) => ({ ...prev, comodo: event.target.value }))}
+                      placeholder="Cômodo padrão"
+                      className="rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
+                    />
+                    <Input
+                      disabled={isMutating}
+                      value={headerLocation.armario}
+                      onChange={(event) => setHeaderLocation((prev) => ({ ...prev, armario: event.target.value }))}
+                      placeholder="Armário/Prateleira padrão"
+                      className="rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
+                    />
+                    <Input
+                      disabled={isMutating}
+                      value={headerLocation.caixa}
+                      onChange={(event) => setHeaderLocation((prev) => ({ ...prev, caixa: event.target.value }))}
+                      placeholder="Caixa/Gaveta padrão"
+                      className="rounded-xl bg-slate-50 font-bold dark:bg-background dark:text-foreground"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <FilterButton
+                    label="Todos"
+                    count={pendingItems.length}
+                    isActive={matchFilter === 'all'}
+                    onClick={() => setMatchFilter('all')}
+                  />
+                  {matchCounts.strong > 0 && (
+                    <FilterButton
+                      label="Fortes"
+                      count={matchCounts.strong}
+                      isActive={matchFilter === 'strong'}
+                      onClick={() => setMatchFilter('strong')}
+                      tone="strong"
+                    />
+                  )}
+                  {matchCounts.possible > 0 && (
+                    <FilterButton
+                      label="Possíveis"
+                      count={matchCounts.possible}
+                      isActive={matchFilter === 'possible'}
+                      onClick={() => setMatchFilter('possible')}
+                      tone="possible"
+                    />
+                  )}
+                  {matchCounts.weak > 0 && (
+                    <FilterButton
+                      label="Fracos"
+                      count={matchCounts.weak}
+                      isActive={matchFilter === 'weak'}
+                      onClick={() => setMatchFilter('weak')}
+                      tone="weak"
+                    />
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
+          {isDiscardAllConfirmOpen && (
+            <div className="border-b border-rose-100 bg-rose-50 px-4 py-4 sm:px-6 dark:border-rose-900/60 dark:bg-rose-950/30">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-rose-600 shadow-sm dark:bg-rose-950/50 dark:text-rose-300">
+                    <AlertTriangle className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <p className="font-black text-rose-900 dark:text-rose-100">Descartar todos os itens pendentes?</p>
+                    <p className="text-sm font-medium text-rose-700 dark:text-rose-300">
+                      Isso remove {pendingItems.length} {pendingItems.length === 1 ? 'item desta triagem' : 'itens desta triagem'} e não altera o inventário.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsDiscardAllConfirmOpen(false)}
+                    disabled={isDiscardingAll}
+                    className="rounded-xl bg-white font-black dark:bg-card dark:text-foreground dark:hover:bg-accent"
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={handleDiscardAll}
+                    disabled={isDiscardingAll}
+                    className="rounded-xl bg-rose-600 font-black hover:bg-rose-700"
+                  >
+                    {isDiscardingAll ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+                    Descartar tudo
+                  </Button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          )}
 
-        <ScrollArea className="min-h-0 flex-1 bg-gray-50/30 dark:bg-background/40">
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
           {isLoading && pendingItems.length > 0 && (
             <div className="mb-4 flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-bold text-indigo-700 dark:border-indigo-900/60 dark:bg-indigo-950/30 dark:text-indigo-300">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -359,9 +361,8 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
                 return (
                   <div
                     key={item.id}
-                    className={`relative overflow-hidden rounded-xl border bg-white p-4 shadow-sm transition-shadow hover:shadow-md dark:border-border dark:bg-card dark:shadow-none ${isLowConfidenceSnapshot ? 'border-amber-300 dark:border-amber-900/70' : 'border-slate-200'}`}
+                    className={`relative overflow-hidden rounded-xl border bg-white p-4 shadow-sm transition-shadow hover:shadow-md dark:border-border dark:bg-card dark:shadow-none ${isLowConfidenceSnapshot ? 'border-amber-300 bg-amber-50/30 dark:border-amber-900/70 dark:bg-amber-950/15' : 'border-slate-200'}`}
                   >
-                    <div className={`absolute inset-y-0 left-0 w-1 ${isLowConfidenceSnapshot ? 'bg-amber-400 dark:bg-amber-500/80' : tone.accent}`} />
                     <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
@@ -484,10 +485,13 @@ export function TriageModal({ isOpen, onClose, unidadeId, onItemFinalized, onTri
             </div>
           )}
           </div>
-        </ScrollArea>
-      </motion.div>
+        </div>
+      </m.div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modal;
+  return createPortal(modal, document.body);
 }
 
 function isDraftReady(draft: ReceiptTriageDraft) {

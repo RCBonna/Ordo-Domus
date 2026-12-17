@@ -52,33 +52,40 @@ const EXTRACTION_TIMEOUT_MS = 30_000;
 async function invokeExtraction<T>(mode: ExtractionMode, payload: Record<string, unknown>): Promise<T> {
   addBreadcrumb('extract-inventory invoked', { mode });
 
-  let timeoutId: number | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timeoutId = window.setTimeout(() => {
-      reject(new Error('Tempo limite excedido (30s) ao processar com a IA. Tente novamente.'));
-    }, EXTRACTION_TIMEOUT_MS);
-  });
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => {
+    controller.abort();
+  }, EXTRACTION_TIMEOUT_MS);
 
   const { data, error } = await measureAsync(
     'extract-inventory',
     'edge.function',
     async () => {
       try {
-        return await Promise.race([
-          supabase.functions.invoke('extract-inventory', {
-            body: {
-              mode,
-              ...payload,
-            },
-          }),
-          timeoutPromise,
-        ]);
+        return await supabase.functions.invoke('extract-inventory', {
+          body: {
+            mode,
+            ...payload,
+          },
+          signal: controller.signal,
+        });
+      } catch (invokeErr) {
+        if (controller.signal.aborted) {
+          throw new Error('Tempo limite excedido (30s) ao processar com a IA. Tente novamente.', {
+            cause: invokeErr,
+          });
+        }
+        throw invokeErr;
       } finally {
-        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+        window.clearTimeout(timeoutId);
       }
     },
     { mode },
   );
+
+  if (controller.signal.aborted) {
+    throw new Error('Tempo limite excedido (30s) ao processar com a IA. Tente novamente.');
+  }
 
   if (error) {
     const edgeMessage = await getEdgeFunctionErrorMessage(error);

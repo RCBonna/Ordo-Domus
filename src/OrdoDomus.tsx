@@ -83,7 +83,7 @@ export default function OrdoDomus() {
     isRecording, recordingSeconds, isAudioCaptureSupported, toggleRecording,
     isExtracting, handleExtract,
     currentResult, setCurrentResult,
-    isPendingConfirmation, isSaving, confirmAndSave, cancelConfirmation,
+    isPendingConfirmation, setIsPendingConfirmation, isSaving, confirmAndSave, cancelConfirmation,
     mergeStatus, error,
     history, handleClearHistory,
     addHistoryItem
@@ -224,7 +224,7 @@ export default function OrdoDomus() {
         isSystemAdmin={isSystemAdmin}
       />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-8 py-8 pb-24 md:pb-12">
+      <main className="max-w-7xl mx-auto px-3 sm:px-8 py-5 sm:py-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-12">
         {!currentUserEmail && !isAuthLoading && <AuthOverlay />}
         {isAuthLoading && <AuthLoadingState />}
 
@@ -244,6 +244,7 @@ export default function OrdoDomus() {
             currentResult,
             setCurrentResult,
             isPendingConfirmation,
+            setIsPendingConfirmation,
             isSaving,
             confirmAndSave,
             cancelConfirmation,

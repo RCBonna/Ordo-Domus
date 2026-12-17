@@ -1,4 +1,5 @@
-import { AnimatePresence, motion } from 'motion/react';
+import { createPortal } from 'react-dom';
+import { AnimatePresence, m } from 'motion/react';
 import { Bot, Check, ShieldCheck, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { AiConsentRequest } from '../hooks/useAiConsent';
@@ -10,16 +11,17 @@ interface AiConsentModalProps {
 }
 
 export function AiConsentModal({ request, onAccept, onDecline }: AiConsentModalProps) {
-  return (
+  const content = (
     <AnimatePresence>
       {request && (
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm dark:bg-black/70"
+          className="fixed inset-0 z-[120] overflow-y-auto overscroll-contain bg-slate-950/45 backdrop-blur-sm dark:bg-black/70"
         >
-          <motion.div
+          <div className="flex min-h-full items-start sm:items-center justify-center p-3 py-5 sm:p-4">
+          <m.div
             initial={{ scale: 0.96, opacity: 0, y: 8 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.96, opacity: 0, y: 8 }}
@@ -90,9 +92,13 @@ export function AiConsentModal({ request, onAccept, onDecline }: AiConsentModalP
                 </Button>
               </div>
             </div>
-          </motion.div>
-        </motion.div>
+          </m.div>
+          </div>
+        </m.div>
       )}
     </AnimatePresence>
   );
+
+  if (typeof document === 'undefined') return content;
+  return createPortal(content, document.body);
 }

@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { motion } from 'motion/react';
-import { Package, Settings, LogOut, ChevronDown, Check, BarChart2, Table as TableIcon, Box, ShoppingCart, MapPin, ClipboardList, User } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { m } from 'motion/react';
+import { Package, Settings, LogOut, ChevronDown, Check, BarChart2, Table as TableIcon, Box, ShoppingCart, MapPin, ClipboardList, User, Mic, MicOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { APP_VALIDATION_VERSION } from '../lib/appVersion';
 import type { UnitMembership } from '../types/domain';
@@ -43,7 +43,17 @@ export function MainHeader({
   isSystemAdmin
 }: MainHeaderProps) {
   const [isUnitMenuOpen, setIsUnitMenuOpen] = useState(false);
+  const [isVoiceListening, setIsVoiceListening] = useState(false);
   const canSwitchUnit = unidades.length > 1;
+
+  useEffect(() => {
+    const handleListeningChange = (event: Event) => {
+      const detail = (event as CustomEvent<{ isListening?: boolean }>).detail;
+      setIsVoiceListening(Boolean(detail?.isListening));
+    };
+    window.addEventListener('ordo-voice-listening-change', handleListeningChange);
+    return () => window.removeEventListener('ordo-voice-listening-change', handleListeningChange);
+  }, []);
 
   const handleSelectUnit = (unidade: UnitMembership) => {
     setUnidadeAtiva(unidade);
@@ -51,24 +61,24 @@ export function MainHeader({
   };
 
   return (
-    <div className="sticky top-0 z-50 border-b border-slate-200/50 bg-slate-50/80 px-4 py-3 backdrop-blur-2xl transition-colors dark:border-border/60 dark:bg-background/85 sm:px-8 sm:py-4">
-      <div className="max-w-7xl mx-auto flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="sticky top-0 z-50 border-b border-slate-200/50 bg-slate-50/90 px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] backdrop-blur-xl transition-colors dark:border-border/60 dark:bg-background/90 sm:px-8 sm:py-4">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4">
         
         {/* Lado Esquerdo: Logo e Seletor */}
-        <div className="flex items-center justify-between sm:justify-start gap-4 sm:gap-8">
-          <div className="flex items-center gap-3 group cursor-pointer" onClick={() => setActiveTab('dashboard')}>
-            <div className="w-10 h-10 bg-primary rounded-2xl flex items-center justify-center shadow-lg shadow-primary/30 group-hover:scale-105 transition-transform">
-              <Package className="w-6 h-6 text-primary-foreground" />
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-6">
+          <div className="flex shrink-0 items-center gap-2.5 sm:gap-3 group cursor-pointer" onClick={() => setActiveTab('dashboard')}>
+            <div className="w-9 h-9 sm:w-10 sm:h-10 bg-primary rounded-2xl flex items-center justify-center shadow-lg shadow-primary/30 group-hover:scale-105 transition-transform">
+              <Package className="w-5 h-5 sm:w-6 sm:h-6 text-primary-foreground" />
             </div>
-            <div className="flex flex-col">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tighter flex items-center gap-1 leading-none dark:text-foreground">
+            <div className={`${unidadeAtiva ? 'hidden sm:flex' : 'flex'} flex-col`}>
+              <h1 className="text-lg sm:text-2xl font-black text-slate-900 tracking-tighter flex items-center gap-1 leading-none dark:text-foreground">
                 ORDO <span className="text-primary">DOMUS</span>
               </h1>
               <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest leading-none mt-1 dark:text-muted-foreground">Smart Home Inventory</p>
               
               {/* Seletor de Unidade Compacto (Abaixo do Nome se não selecionada) */}
               {!unidadeAtiva && unidades.length > 0 && (
-                <motion.div 
+                <m.div 
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   className="mt-3 flex flex-wrap gap-2"
@@ -85,7 +95,7 @@ export function MainHeader({
                       {u.nome}
                     </button>
                   ))}
-                </motion.div>
+                </m.div>
               )}
             </div>
           </div>
@@ -93,8 +103,8 @@ export function MainHeader({
           {unidadeAtiva && (
             <>
               <div className="h-8 w-px bg-slate-200 hidden dark:bg-border sm:block" />
-              <div className="relative flex flex-col gap-1">
-                <p className="text-[9px] font-black text-slate-300 uppercase tracking-widest leading-none ml-1 dark:text-muted-foreground">Unidade Ativa</p>
+              <div className="relative flex min-w-0 flex-col gap-0.5 sm:gap-1">
+                <p className="hidden sm:block text-[9px] font-black text-slate-300 uppercase tracking-widest leading-none ml-1 dark:text-muted-foreground">Unidade Ativa</p>
                 <button
                   type="button"
                   onClick={(e) => {
@@ -105,20 +115,20 @@ export function MainHeader({
                   }}
                   aria-haspopup={canSwitchUnit ? 'menu' : undefined}
                   aria-expanded={canSwitchUnit ? isUnitMenuOpen : undefined}
-                  className={`flex items-center gap-2 bg-white px-4 py-2 rounded-2xl border border-slate-100 group transition-all shadow-sm text-left dark:border-border dark:bg-card ${
+                  className={`flex min-h-[40px] max-w-[165px] sm:max-w-none items-center gap-1.5 sm:gap-2 bg-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl border border-slate-100 group transition-all shadow-sm text-left dark:border-border dark:bg-card ${
                     canSwitchUnit ? 'cursor-pointer hover:border-primary/20 hover:bg-primary/5 dark:hover:bg-accent' : 'cursor-default'
                   }`}
                   title={canSwitchUnit ? 'Trocar unidade' : 'Unidade ativa'}
                 >
-                  <MapPin className="w-3.5 h-3.5 text-primary opacity-50 group-hover:opacity-100 transition-opacity" />
-                  <span className="font-bold text-sm text-slate-700 dark:text-foreground">{unidadeAtiva.nome}</span>
+                  <MapPin className="w-3.5 h-3.5 shrink-0 text-primary opacity-60 group-hover:opacity-100 transition-opacity" />
+                  <span className="truncate font-bold text-xs sm:text-sm text-slate-700 dark:text-foreground">{unidadeAtiva.nome}</span>
                   {canSwitchUnit && (
-                    <ChevronDown className={`ml-2 w-3.5 h-3.5 text-slate-400 transition-transform dark:text-muted-foreground ${isUnitMenuOpen ? 'rotate-180 text-primary' : ''}`} />
+                    <ChevronDown className={`ml-0.5 sm:ml-2 w-3.5 h-3.5 shrink-0 text-slate-400 transition-transform dark:text-muted-foreground ${isUnitMenuOpen ? 'rotate-180 text-primary' : ''}`} />
                   )}
                 </button>
 
                 {canSwitchUnit && isUnitMenuOpen && (
-                  <motion.div
+                  <m.div
                     initial={{ opacity: 0, y: -6 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="absolute left-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-slate-100 bg-white p-1 shadow-xl shadow-slate-200/70 dark:border-border dark:bg-popover dark:shadow-black/30"
@@ -147,7 +157,7 @@ export function MainHeader({
                         </button>
                       );
                     })}
-                  </motion.div>
+                  </m.div>
                 )}
               </div>
             </>
@@ -156,8 +166,27 @@ export function MainHeader({
 
         {/* Lado Direito: User e Ações */}
         {currentUserEmail && (
-          <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-6">
-            <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-6">
+            <div className="flex items-center gap-1.5 sm:gap-3">
+              {/* Botão de Voz integrado no mobile (evita FAB flutuante sobrepondo conteúdo) */}
+              {unidadeAtiva && isSistemaLiberado && (
+                <Button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('ordo-voice-command-trigger'))}
+                  variant={isVoiceListening ? 'destructive' : 'outline'}
+                  size="icon"
+                  title="Falar comando de voz"
+                  aria-label="Falar comando de voz"
+                  className={`md:hidden w-10 h-10 rounded-2xl transition-all ${
+                    isVoiceListening
+                      ? 'animate-pulse bg-rose-600 text-white border-rose-600'
+                      : 'border-slate-200 text-slate-600 hover:border-primary/30 hover:bg-primary/5 dark:border-border dark:bg-card dark:text-foreground'
+                  }`}
+                >
+                  {isVoiceListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                </Button>
+              )}
+
               {/* Botão de Configurações / Admin */}
               {unidadeAtiva && unidadeAtiva.papel === 'admin' && (
                 <Button
@@ -169,13 +198,13 @@ export function MainHeader({
                 >
                   <Settings className="w-5 h-5 text-slate-500 group-hover:text-primary transition-colors dark:text-muted-foreground" />
                   {pendentesCount > 0 && (
-                    <motion.div 
+                    <m.div 
                       initial={{ scale: 0 }}
                       animate={{ scale: 1 }}
                       className="absolute -top-1 -right-1 w-5 h-5 bg-rose-500 text-white text-[10px] font-black rounded-full flex items-center justify-center border-2 border-white shadow-sm dark:border-card"
                     >
                       {pendentesCount}
-                    </motion.div>
+                    </m.div>
                   )}
                 </Button>
               )}
@@ -241,9 +270,9 @@ export function MainHeader({
         )}
       </div>
 
-      {/* Tabs de Navegação - Só aparece se tiver unidade ativa */}
+      {/* Tabs de Navegação Desktop (no mobile a navegação fica na MobileBottomNav na zona do polegar) */}
       {unidadeAtiva && isSistemaLiberado && (
-        <div className="max-w-7xl mx-auto mt-4 sm:mt-6 overflow-x-auto">
+        <div className="hidden md:block max-w-7xl mx-auto mt-5 overflow-x-auto">
           <div className="flex items-center gap-1 sm:gap-2 p-1 bg-slate-100/50 w-fit rounded-[20px] border border-slate-200/30 dark:border-border dark:bg-muted/40">
             <button 
               onClick={() => {

@@ -35,6 +35,7 @@ type ExtractionSlice = Pick<
   | 'currentResult'
   | 'setCurrentResult'
   | 'isPendingConfirmation'
+  | 'setIsPendingConfirmation'
   | 'isSaving'
   | 'confirmAndSave'
   | 'cancelConfirmation'
@@ -188,6 +189,8 @@ export function WorkspaceContent({
             currentResult={extraction.currentResult}
             setCurrentResult={extraction.setCurrentResult}
             isPendingConfirmation={extraction.isPendingConfirmation}
+            setIsPendingConfirmation={extraction.setIsPendingConfirmation}
+            unidadeId={unidadeAtiva.id}
             isSaving={extraction.isSaving}
             confirmAndSave={extraction.confirmAndSave}
             cancelConfirmation={extraction.cancelConfirmation}

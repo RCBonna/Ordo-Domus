@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, Mail, Phone, Save, Shield, User, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -70,9 +71,10 @@ export function UserProfileModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-[28px] border border-slate-200 bg-white p-6 shadow-2xl dark:border-border dark:bg-card">
+  const modal = (
+    <div className="fixed inset-0 z-[110] overflow-y-auto overscroll-contain bg-slate-950/60 backdrop-blur-sm">
+      <div className="flex min-h-full items-start sm:items-center justify-center p-3 py-5 sm:p-4">
+        <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl dark:border-border dark:bg-card">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
@@ -151,7 +153,11 @@ export function UserProfileModal({
             </Button>
           </div>
         </form>
+        </div>
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modal;
+  return createPortal(modal, document.body);
 }

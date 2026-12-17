@@ -94,6 +94,8 @@ describe('AI extraction limits', () => {
   it('allows localhost and Vercel origins by default while blocking untrusted origins', () => {
     expect(isOriginAllowed('http://127.0.0.1:3000')).toBe(true);
     expect(isOriginAllowed('http://localhost:3000')).toBe(true);
+    expect(isOriginAllowed('https://www.scientiam.app.br')).toBe(true);
+    expect(isOriginAllowed('https://scientiam.app.br')).toBe(true);
     expect(isOriginAllowed('https://ordo-domus.vercel.app')).toBe(true);
     expect(isOriginAllowed('https://evil.example.com')).toBe(false);
     expect(isOriginAllowed('https://app.meudominio.com.br', 'https://app.meudominio.com.br')).toBe(true);

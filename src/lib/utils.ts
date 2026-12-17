@@ -184,7 +184,7 @@ export const formatarData = (dataRaw?: string | null) => {
   }
 
   // 2. Formato Mês/Ano: MM/YYYY ou MM-YYYY (assume último dia do mês, alinhado a getValidityStatus)
-  const monthYearMatch = limpo.match(/^(\d{1,2})[\/\-](\d{4})$/);
+  const monthYearMatch = limpo.match(/^(\d{1,2})[/-](\d{4})$/);
   if (monthYearMatch) {
     const mes = parseInt(monthYearMatch[1], 10);
     const ano = parseInt(monthYearMatch[2], 10);
@@ -194,7 +194,7 @@ export const formatarData = (dataRaw?: string | null) => {
   }
 
   // 3. Formato Brasileiro: DD/MM/YYYY, DD/MM/YY ou DD/MM (ano omitido assume ano atual)
-  const brMatch = limpo.match(/^(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2}|\d{4}))?$/);
+  const brMatch = limpo.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2}|\d{4}))?$/);
   if (!brMatch) return '';
 
   let dia = parseInt(brMatch[1], 10);
@@ -225,62 +225,102 @@ export function detectHeicMimeType(file: Pick<File, 'name' | 'type'>): 'image/he
 
 const MAX_RAW_HEIC_BYTES = 5_500_000;
 
-export const prepareImageForExtraction = (
+function readFileAsBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      resolve(result.split(',')[1] || '');
+    };
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
+}
+
+function encodeCanvasToImagePayload(canvas: HTMLCanvasElement): { base64Data: string; mimeType: string } {
+  const webpUrl = canvas.toDataURL('image/webp', 0.82);
+  if (webpUrl.startsWith('data:image/webp;base64,')) {
+    return { base64Data: webpUrl.slice('data:image/webp;base64,'.length), mimeType: 'image/webp' };
+  }
+  const jpegUrl = canvas.toDataURL('image/jpeg', 0.85);
+  const commaIdx = jpegUrl.indexOf(',');
+  const header = commaIdx > 0 ? jpegUrl.slice(5, commaIdx) : 'image/jpeg;base64';
+  const actualMime = header.split(';')[0] || 'image/jpeg';
+  return { base64Data: commaIdx > 0 ? jpegUrl.slice(commaIdx + 1) : '', mimeType: actualMime };
+}
+
+function loadImageViaObjectUrl(file: File): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve(img);
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(objectUrl);
+      reject(err);
+    };
+    img.src = objectUrl;
+  });
+}
+
+export const prepareImageForExtraction = async (
   file: File,
   maxWidth = 800,
   maxHeight = Number.POSITIVE_INFINITY,
 ): Promise<{ base64Data: string; mimeType: string }> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = (event) => {
-      const rawDataUrl = event.target?.result as string;
-      const img = new Image();
-      img.src = rawDataUrl;
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
+  try {
+    let source: ImageBitmap | HTMLImageElement;
+    let srcWidth: number;
+    let srcHeight: number;
+    let closeBitmap: (() => void) | undefined;
 
-        const scale = Math.min(maxWidth / width, maxHeight / height, 1);
+    if (typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(file);
+      source = bitmap;
+      srcWidth = bitmap.width;
+      srcHeight = bitmap.height;
+      closeBitmap = () => bitmap.close();
+    } else {
+      const img = await loadImageViaObjectUrl(file);
+      source = img;
+      srcWidth = img.naturalWidth || img.width;
+      srcHeight = img.naturalHeight || img.height;
+    }
 
-        if (scale < 1) {
-          width = Math.round(width * scale);
-          height = Math.round(height * scale);
-        }
+    try {
+      const scale = Math.min(maxWidth / srcWidth, maxHeight / srcHeight, 1);
+      const width = Math.max(1, Math.round(srcWidth * scale));
+      const height = Math.max(1, Math.round(srcHeight * scale));
 
-        canvas.width = width;
-        canvas.height = height;
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
 
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Failed to get canvas context'));
-          return;
-        }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        throw new Error('Failed to get canvas context');
+      }
 
-        ctx.drawImage(img, 0, 0, width, height);
-
-        const dataUrl = canvas.toDataURL('image/webp', 0.8);
-        resolve({ base64Data: dataUrl.split(',')[1] || '', mimeType: 'image/webp' });
-      };
-      img.onerror = (error) => {
-        const heicMime = detectHeicMimeType(file);
-        if (heicMime) {
-          if (file.size > MAX_RAW_HEIC_BYTES) {
-            reject(new Error('Foto HEIC muito grande (máximo 5,5 MB neste navegador).'));
-            return;
-          }
-          const rawBase64 = rawDataUrl.split(',')[1] || '';
-          if (rawBase64) {
-            resolve({ base64Data: rawBase64, mimeType: heicMime });
-            return;
-          }
-        }
-        reject(error);
-      };
-    };
-    reader.onerror = (error) => reject(error);
-  });
+      ctx.drawImage(source, 0, 0, width, height);
+      return encodeCanvasToImagePayload(canvas);
+    } finally {
+      closeBitmap?.();
+    }
+  } catch (error) {
+    const heicMime = detectHeicMimeType(file);
+    if (heicMime) {
+      if (file.size > MAX_RAW_HEIC_BYTES) {
+        throw new Error('Foto HEIC muito grande (máximo 5,5 MB neste navegador).', { cause: error });
+      }
+      const rawBase64 = await readFileAsBase64(file);
+      if (rawBase64) {
+        return { base64Data: rawBase64, mimeType: heicMime };
+      }
+    }
+    throw error;
+  }
 };
 
 export const compressImage = async (

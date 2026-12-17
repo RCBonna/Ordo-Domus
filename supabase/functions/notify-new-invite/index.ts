@@ -1,31 +1,9 @@
 import webpush from "npm:web-push@3.6.7";
+import { buildCorsHeaders } from "../_shared/cors.ts";
 
 interface NotifyInviteBody {
   unidadeId?: string;
   requesterName?: string;
-}
-
-const DEFAULT_ALLOWED_ORIGINS = [
-  "http://localhost:5173",
-  "http://127.0.0.1:5173",
-  "https://ordo-domus.vercel.app",
-];
-
-function getAllowedOrigins(): Set<string> {
-  const raw = Deno.env.get("ALLOWED_ORIGINS");
-  if (!raw) return new Set(DEFAULT_ALLOWED_ORIGINS);
-  return new Set(raw.split(",").map((item) => item.trim()).filter(Boolean));
-}
-
-function buildCorsHeaders(origin: string | null): Record<string, string> {
-  const allowed = getAllowedOrigins();
-  const isAllowed = origin !== null && allowed.has(origin);
-  return {
-    ...(isAllowed ? { "Access-Control-Allow-Origin": origin } : {}),
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Vary": "Origin",
-  };
 }
 
 function jsonResponse(body: unknown, status: number, corsHeaders: Record<string, string>) {

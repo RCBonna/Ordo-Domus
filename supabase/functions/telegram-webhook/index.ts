@@ -20,17 +20,30 @@ function extractLinkCode(text: string | undefined): string | null {
   return match ? match[0].toUpperCase() : null;
 }
 
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const aBytes = enc.encode(a);
+  const bBytes = enc.encode(b);
+  if (aBytes.length !== bBytes.length) return false;
+  let diff = 0;
+  for (let i = 0; i < aBytes.length; i++) {
+    diff |= aBytes[i] ^ bBytes[i];
+  }
+  return diff === 0;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return new Response("Method Not Allowed", { status: 405 });
   }
 
   const webhookSecret = Deno.env.get("TELEGRAM_WEBHOOK_SECRET");
-  if (webhookSecret) {
-    const incoming = req.headers.get("x-telegram-bot-api-secret-token");
-    if (incoming !== webhookSecret) {
-      return new Response("Unauthorized", { status: 401 });
-    }
+  if (!webhookSecret) {
+    return new Response("Webhook secret not configured", { status: 503 });
+  }
+  const incoming = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
+  if (!timingSafeEqual(incoming, webhookSecret)) {
+    return new Response("Unauthorized", { status: 401 });
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");

@@ -105,15 +105,16 @@ export function useExtraction(unidadeId: string | undefined, ensureAiConsent?: E
           return;
         }
 
-        const audioBlob = new Blob(audioChunksRef.current, { type: mimeType || mediaRecorder.mimeType || 'audio/webm' });
+        const resolvedMimeType = mimeType || mediaRecorder.mimeType || 'audio/webm';
+        const audioBlob = new Blob(audioChunksRef.current, { type: resolvedMimeType });
 
         if (audioBlob.size < MIN_AUDIO_BYTES) {
           setError("O áudio gravado está vazio. Verifique seu microfone.");
           return;
         }
 
-        // Processar o áudio automaticamente após parar
-        await handleAudioExtraction(audioBlob, mimeType);
+        // Processar o áudio automaticamente após parar (envia o MIME real, ex.: audio/mp4 no iOS Safari)
+        await handleAudioExtraction(audioBlob, audioBlob.type || resolvedMimeType);
       };
 
       mediaRecorder.start(1000); // Enviar dados a cada 1 segundo
@@ -208,7 +209,7 @@ export function useExtraction(unidadeId: string | undefined, ensureAiConsent?: E
         let finalizedByRpc = false;
         let resultado = null;
 
-        if (editedData.triage_id) {
+        if (normalizedEditedData.triage_id) {
           try {
             resultado = await finalizeReceiptImportItem({
               importacaoId: normalizedEditedData.triage_id,
@@ -450,13 +451,15 @@ function getExtractionErrorMessage(error: unknown, fallback: string) {
   return message.includes('503') ? 'IA ocupada. Tente novamente em instantes.' : fallback;
 }
 
-function getSupportedAudioMimeType() {
+export function getSupportedAudioMimeType() {
   if (typeof MediaRecorder === 'undefined') return '';
 
   const supportedTypes = [
     'audio/webm;codecs=opus',
     'audio/ogg;codecs=opus',
     'audio/webm',
+    'audio/mp4;codecs=mp4a.40.2',
+    'audio/mp4',
   ];
 
   return supportedTypes.find((type) => MediaRecorder.isTypeSupported(type)) || '';

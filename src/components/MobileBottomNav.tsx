@@ -65,22 +65,23 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Navegação rápida mobile"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 px-2 py-1.5 backdrop-blur-md md:hidden dark:border-border dark:bg-card/95"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(15,23,42,0.06)] backdrop-blur-md md:hidden dark:border-border dark:bg-card/95 dark:shadow-[0_-4px_20px_rgba(0,0,0,0.3)]"
     >
-      <div className="mx-auto flex max-w-md items-center justify-around">
+      <div className="mx-auto flex max-w-md items-center justify-around gap-1">
         {items.map((item) => (
           <button
             key={item.key}
             type="button"
             onClick={item.onClick}
-            className={`flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[10px] font-black transition-colors ${
+            aria-current={item.active ? 'page' : undefined}
+            className={`flex min-h-[48px] min-w-[56px] flex-1 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1.5 text-[11px] font-bold transition-colors ${
               item.active
-                ? 'text-primary'
-                : 'text-slate-400 hover:text-slate-600 dark:text-muted-foreground dark:hover:text-foreground'
+                ? 'bg-primary/10 text-primary'
+                : 'text-slate-500 hover:text-slate-700 dark:text-muted-foreground dark:hover:text-foreground'
             }`}
           >
             {item.icon}
-            <span>{item.label}</span>
+            <span className="leading-none">{item.label}</span>
           </button>
         ))}
       </div>

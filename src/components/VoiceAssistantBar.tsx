@@ -352,10 +352,24 @@ export function VoiceAssistantBar({
     }
   };
 
+  useEffect(() => {
+    const onTriggerFromHeader = () => {
+      startSingleVoiceCommand();
+    };
+    window.addEventListener('ordo-voice-command-trigger', onTriggerFromHeader);
+    return () => {
+      window.removeEventListener('ordo-voice-command-trigger', onTriggerFromHeader);
+    };
+  });
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('ordo-voice-listening-change', { detail: { isListening: isListeningOnce } }));
+  }, [isListeningOnce]);
+
   return (
     <>
       {liveCaption && (
-        <div className="fixed bottom-36 right-4 left-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 shadow-xl md:bottom-24 md:left-auto md:right-6 md:w-96 dark:border-emerald-900/60 dark:bg-card">
+        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 left-4 z-50 mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3 shadow-xl md:bottom-24 md:left-auto md:right-6 md:w-96 dark:border-emerald-900/60 dark:bg-card">
           <div className="min-w-0">
             <p className="text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
               Capturando fala (envia após pausa de 2s)
@@ -388,7 +402,7 @@ export function VoiceAssistantBar({
       )}
 
       {pendingAction && (
-        <div className="fixed bottom-36 right-4 left-4 z-50 mx-auto max-w-md rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl md:bottom-24 md:left-auto md:right-6 md:w-96 dark:border-border dark:bg-card">
+        <div className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 left-4 z-50 mx-auto max-w-md rounded-3xl border border-slate-200 bg-white p-4 shadow-2xl md:bottom-24 md:left-auto md:right-6 md:w-96 dark:border-border dark:bg-card">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-black uppercase tracking-widest text-primary">
               <Volume2 className="h-4 w-4" />
@@ -455,7 +469,8 @@ export function VoiceAssistantBar({
         </div>
       )}
 
-      <div className="fixed bottom-20 right-4 z-40 flex items-center gap-2 md:bottom-6 md:right-6">
+      {/* No mobile o botão de voz fica integrado no MainHeader para nunca sobrepor botões/cards */}
+      <div className="hidden md:flex fixed bottom-6 right-6 z-40 items-center gap-2">
         {speechSupported && (
           <button
             type="button"
@@ -465,7 +480,7 @@ export function VoiceAssistantBar({
                 ? `Mãos livres ativo (diga "${settings.assistantName}...")`
                 : `Ativar escuta contínua ("${settings.assistantName}...")`
             }
-            className={`flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-black shadow-lg transition-all ${
+            className={`hidden sm:flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-black shadow-lg transition-all ${
               isHandsFree
                 ? 'border-emerald-500 bg-emerald-600 text-white animate-pulse'
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-border dark:bg-card dark:text-foreground dark:hover:bg-accent'
